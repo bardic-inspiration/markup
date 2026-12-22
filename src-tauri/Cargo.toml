@@ -1,0 +1,27 @@
+[package]
+name = "markup"
+version = "0.1.0"
+description = "Sketch markup over images, PDFs and 3D models"
+license = "Apache-2.0"
+edition = "2021"
+rust-version = "1.80"
+
+[build-dependencies]
+tauri-build = "2"
+
+[dependencies]
+tauri = "2"
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+getrandom = "0.3"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+strip = true
+lto = "thin"

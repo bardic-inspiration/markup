@@ -1,0 +1,939 @@
+/** The running app: what is open, where you are looking, and what the pen does. */
+
+import { type Frame, frameAt, placeFrame } from "./canvas/frames.ts";
+import type { ToolName } from "./canvas/tools.ts";
+import { type Command, count, type Host, isZip, type Result, run } from "./core/commands.ts";
+import {
+  add,
+  asParallel,
+  asPerspective,
+  between,
+  distance,
+  fitAspect,
+  isClose,
+  mul,
+  ray,
+  type Standard,
+  standardView,
+  straighten,
+  throughWindow,
+  type Zoom,
+} from "./core/camera.ts";
+import * as edit from "./core/edit.ts";
+import type { ExportRequest } from "./core/export/index.ts";
+import { exportProject } from "./core/export/index.ts";
+import { slug } from "./core/export/select.ts";
+import { allIds, type Bundle, type Files, projectFiles, readZip, withRemovals } from "./core/format.ts";
+import { merge } from "./core/merge.ts";
+import {
+  type Author,
+  type Canvas,
+  type Display,
+  isSheet,
+  type Layer,
+  type Linetype,
+  type Model,
+  newCanvas,
+  newId,
+  newProject,
+  now,
+  paperScale,
+  type Pose,
+  type Project,
+  type Sheet,
+  stacked,
+  type Vec2,
+} from "./core/model.ts";
+import { Store } from "./core/store.ts";
+import { Contents, serialOf, SheetView } from "./scene/contents.ts";
+import { extension, MODEL_TYPES, usualUp } from "./scene/models.ts";
+import { makeRaster, PREVIEW } from "./scene/raster.ts";
+import { IMAGE_TYPES, pdfPages, readImage } from "./scene/sheets.ts";
+import { sketchView } from "./scene/sketch.ts";
+import { type Shot, Stage } from "./scene/stage.ts";
+import { type Config, loadConfig, saveConfig } from "./shell/config.ts";
+import { type HostCamera, startLink } from "./shell/link.ts";
+import type { Opened, Picked, Shell } from "./shell/shell.ts";
+
+export type Mode = "draw" | "camera";
+
+export interface Prompts {
+  /** Asks with buttons; resolves to the chosen one's value, or null when dismissed. */
+  ask(title: string, body: string, buttons: { value: string; label: string }[]): Promise<string | null>;
+  say(message: string): void;
+}
+
+/** How long a view has to be still before the slow, good drawing starts. */
+const STILL_MS = 110;
+const FLIGHT_MS = 520;
+/** How long the offer to add to a nearby canvas stays up. */
+const OFFER_MS = 6000;
+/** Where a frame hangs between its camera (0) and the model (1). */
+const STANDOFF = 0.28;
+const BLANK: Vec2 = [1600, 1000];
+/** Room around a sheet for the interface. */
+const MARGIN = { x: 56, top: 64, bottom: 132 };
+
+const explain = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+export class App {
+  readonly shell: Shell;
+  readonly store: Store;
+  readonly stage: Stage;
+  readonly sheetView = new SheetView();
+  config: Config;
+  contents: Contents;
+  prompts: Prompts = { ask: async () => null, say: () => {} };
+  /** Something on screen is out of date. */
+  repaint = () => {};
+  /** Something in the interface is out of date. */
+  refresh = () => {};
+
+  window: Vec2 = [1, 1];
+  mode: Mode = "draw";
+  /** The canvas you are on: open in draw mode, or arrived at in camera mode. */
+  attached: string | null = null;
+  camera: Pose;
+  /** The projection you move around in. */
+  lens: Pose["projection"] = "perspective";
+  zoom: Zoom = { scale: 1, x: 0, y: 0 };
+
+  tool: ToolName = "pen";
+  ruler = false;
+  guides = false;
+  eraseWhole = false;
+  pen: { color: string; width: number; line: Linetype };
+  author: Author;
+  layer = "";
+  selection = new Set<string>();
+  hover: string | null = null;
+  /** An older canvas very close to the new one, offered instead of it. */
+  offer: string | null = null;
+  busy = 0;
+
+  /** The connected host, and whether our view follows its camera. */
+  link: { source: string; last: HostCamera | null; follow: boolean } | null = null;
+
+  path: string | null = null;
+  private saved: Project;
+  private savedIds = new Set<string>();
+  private assets: Files = new Map();
+  private previews = new WeakMap<Canvas, { key: string; bytes: Uint8Array }>();
+  private fresh: string | null = null;
+  private offerTimer = 0;
+  private stillTimer = 0;
+  private flight = 0;
+  private depths = new Map<string, { key: string; depth: number }>();
+  private lines: { key: string; outline: Path2D; crease: Path2D } | null = null;
+
+  constructor(shell: Shell, stage: Stage, config: Config) {
+    this.shell = shell;
+    this.stage = stage;
+    this.config = config;
+    this.store = new Store(newProject("Untitled", config.palette));
+    this.saved = this.store.project;
+    this.contents = this.newContents();
+    this.camera = fallbackCamera();
+    this.pen = { color: config.author.color, width: config.width, line: "solid" };
+    this.author = config.author;
+    this.store.subscribe(() => this.onProject());
+    this.startBlank();
+  }
+
+  static async start(shell: Shell, stage: Stage): Promise<App> {
+    return new App(shell, stage, await loadConfig(shell));
+  }
+
+  get project() {
+    return this.store.project;
+  }
+  get canvas(): Canvas | null {
+    return edit.findCanvas(this.project, this.attached);
+  }
+  get sheet(): Sheet | null {
+    const b = this.project.bases.find((x) => x.id === this.canvas?.base);
+    return b && isSheet(b) ? b : null;
+  }
+  get activeLayer(): Layer {
+    return this.project.layers.find((l) => l.id === this.layer) ?? this.project.layers[this.project.layers.length - 1];
+  }
+  get hasModels() {
+    return this.project.bases.some((b) => b.kind === "model");
+  }
+  get unsaved() {
+    return this.project !== this.saved;
+  }
+  /** What draw mode will open from here. */
+  get destination(): string {
+    return this.canvas?.name ?? "New view";
+  }
+
+  private newContents() {
+    return new Contents(this.stage, this.assets, (problem) => this.prompts.say(problem));
+  }
+
+  private async during<T>(work: () => Promise<T>): Promise<T | undefined> {
+    this.busy++;
+    this.refresh();
+    try {
+      return await work();
+    } catch (e) {
+      this.prompts.say(explain(e));
+      return undefined;
+    } finally {
+      this.busy--;
+      this.refresh();
+    }
+  }
+
+  /* Project changes */
+
+  private onProject() {
+    const p = this.project;
+    if (this.attached && !edit.findCanvas(p, this.attached)) {
+      // Undo took away the canvas we were on. Stay where it was, looking around.
+      this.attached = null;
+      this.fresh = null;
+      this.mode = "camera";
+    }
+    if (!p.layers.some((l) => l.id === this.layer)) this.layer = p.layers[p.layers.length - 1].id;
+    const ids = new Set(this.canvas?.strokes.map((s) => s.id));
+    this.selection = new Set([...this.selection].filter((id) => ids.has(id)));
+    this.syncContents();
+    this.changed();
+  }
+
+  private syncContents() {
+    const { version } = this.contents;
+    void this.contents.sync(this.project, this.mode === "camera" || (!this.hasModels && !this.sheet)).then(() => {
+      if (version !== this.contents.version) this.lines = null;
+      this.moved();
+    });
+  }
+
+  private changed() {
+    this.repaint();
+    this.refresh();
+  }
+
+  /** Change the drawing on the open canvas. One undo step. */
+  edit(change: (p: Project, canvas: string) => Project) {
+    const id = this.attached;
+    if (id) this.store.apply((p) => change(p, id), id);
+  }
+
+  /** Change how things are shown. Not undone. */
+  show(change: (p: Project) => Project) {
+    this.store.apply(change, null, false);
+  }
+
+  undo = () => this.follow(this.store.undo());
+  redo = () => this.follow(this.store.redo());
+  private follow(canvas: string | null | undefined) {
+    if (canvas && canvas !== this.attached && edit.findCanvas(this.project, canvas)) this.goTo(canvas);
+  }
+
+  /* Views */
+
+  /** The view settled or changed: draw it, and start the slow work once it is still. */
+  moved() {
+    this.repaint();
+    clearTimeout(this.stillTimer);
+    this.stillTimer = window.setTimeout(() => this.onStill(), STILL_MS);
+  }
+
+  private onStill() {
+    if (this.flight) return;
+    this.stage.settle();
+    if (this.sketching && !this.sketchLines()) {
+      const [pose, size] = this.view();
+      const l = sketchView(this.stage.edges(), this.stage.curves(), pose, size, this.stage.depth(pose, size));
+      this.lines = { key: this.viewKey(), outline: new Path2D(l.outline), crease: new Path2D(l.crease) };
+      this.repaint();
+    }
+    const [s, c] = [this.sheet, this.canvas];
+    if (s && c) {
+      const { scale, x, y } = this.zoom;
+      const visible: [number, number, number, number] = [-x / scale, -y / scale, this.window[0] / scale, this.window[1] / scale];
+      void this.sheetView
+        .sharpen(this.contents.painter, s, visible, scale * devicePixelRatio, this.repaint)
+        .catch((e) => this.prompts.say(explain(e)));
+    }
+  }
+
+  /** The camera and canvas size being drawn. On a canvas it is the canvas's own, zoomed; otherwise the window's. */
+  view(): [Pose, Vec2, Zoom] {
+    const c = this.canvas;
+    return c ? [c.pose, c.size, this.zoom] : [this.camera, this.window, { scale: 1, x: 0, y: 0 }];
+  }
+  private viewKey() {
+    const [pose, size] = this.view();
+    return JSON.stringify([pose, size, this.contents.version]);
+  }
+
+  get sketching() {
+    return this.project.display === "sketch" && this.stage.modelIds.length > 0 && !this.sheet;
+  }
+  /** The hand-drawn wireframe for this view, once it is ready. */
+  sketchLines() {
+    return this.sketching && this.lines?.key === this.viewKey() ? this.lines : null;
+  }
+
+  shot(): Shot {
+    const [pose, size, zoom] = this.view();
+    const k = devicePixelRatio;
+    return {
+      pose,
+      size,
+      output: [Math.max(1, Math.round(this.window[0] * k)), Math.max(1, Math.round(this.window[1] * k))],
+      zoom: { scale: zoom.scale * k, x: zoom.x * k, y: zoom.y * k },
+      display: this.project.display,
+      models: !this.sketchLines(),
+      sheets: this.stage.sheetIds.length > 0 && (this.mode === "camera" || !this.hasModels),
+    };
+  }
+
+  resize(size: Vec2) {
+    this.window = size;
+    if (this.canvas) this.fit();
+    this.camera = fitAspect({ ...this.camera }, size[0] / size[1]);
+    this.moved();
+  }
+
+  /** Zoom that shows a whole canvas: edge to edge for views, with room around it for sheets. */
+  private fitZoom(c: Canvas): Zoom {
+    const [w, h] = this.window;
+    const m = c.base ? MARGIN : { x: 0, top: 0, bottom: 0 };
+    const scale = Math.max(1e-3, Math.min((w - 2 * m.x) / c.size[0], (h - m.top - m.bottom) / c.size[1]));
+    return { scale, x: (w - c.size[0] * scale) / 2, y: m.top + (h - m.top - m.bottom - c.size[1] * scale) / 2 };
+  }
+
+  fit() {
+    const c = this.canvas;
+    if (c) {
+      this.zoom = this.fitZoom(c);
+      this.camera = throughWindow(c.pose, c.size, this.zoom, this.window);
+    } else {
+      const { centre, radius } = this.stage.sphere(!this.hasModels);
+      this.fly(standardView(this.camera, this.hasModels ? "corner" : "top", centre, radius));
+    }
+    this.moved();
+  }
+
+  /** Zoom and pan the open canvas about a point in the window. */
+  zoomBy(factor: number, at: Vec2, dx = 0, dy = 0) {
+    const c = this.canvas;
+    if (!c) return;
+    const fit = this.fitZoom(c).scale;
+    const scale = Math.min(fit * 60, Math.max(fit * 0.2, this.zoom.scale * factor));
+    const k = scale / this.zoom.scale;
+    this.zoom = { scale, x: at[0] - (at[0] - this.zoom.x) * k + dx, y: at[1] - (at[1] - this.zoom.y) * k + dy };
+    this.camera = throughWindow(c.pose, c.size, this.zoom, this.window);
+    this.moved();
+  }
+
+  /** Move the camera. Any move leaves the canvas you were on, so the next drawing starts a new one. */
+  steer(move: (p: Pose) => Pose) {
+    this.land();
+    if (this.attached) {
+      this.attached = null;
+      this.camera = straighten(this.camera);
+    }
+    if (this.link) this.link.follow = false;
+    if (this.camera.projection !== this.lens) {
+      this.camera = this.lens === "perspective" ? asPerspective(this.camera) : asParallel(this.camera);
+    }
+    this.camera = move(this.camera);
+    this.moved();
+    this.refresh();
+  }
+
+  /** Put what is mid-picture at the centre of the next turn. */
+  pivot() {
+    const r = ray(this.camera, [0, 0]);
+    const d = this.stage.hit(r.origin, r.direction);
+    if (d) this.camera = { ...this.camera, target: add(r.origin, mul(r.direction, d)) };
+  }
+
+  private land() {
+    cancelAnimationFrame(this.flight);
+    this.flight = 0;
+  }
+
+  fly(to: Pose, arrive: () => void = () => {}) {
+    this.land();
+    const from = this.camera;
+    const start = performance.now();
+    const quick = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const step = (t: number) => {
+      const k = quick ? 1 : Math.min(1, Math.max(0, (t - start) / FLIGHT_MS));
+      const eased = k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
+      if (k < 1) {
+        this.camera = between(from, to, eased);
+        this.flight = requestAnimationFrame(step);
+      } else {
+        this.flight = 0;
+        this.camera = to;
+        arrive();
+      }
+      this.moved();
+    };
+    this.attached = null;
+    this.flight = requestAnimationFrame(step);
+  }
+
+  standard(which: Standard) {
+    const { centre, radius } = this.stage.sphere(!this.hasModels);
+    if (this.link) this.link.follow = false;
+    this.fly(standardView(this.camera, which, centre, radius * 1.1));
+    this.refresh();
+  }
+
+  setLens(lens: Pose["projection"]) {
+    this.lens = lens;
+    this.steer((p) => p);
+  }
+
+  setDisplay(display: Display) {
+    this.show((p) => ({ ...p, display }));
+    this.moved();
+  }
+
+  /** Fly to a canvas and stay in the mode you were in. */
+  goTo(id: string) {
+    const c = edit.findCanvas(this.project, id);
+    if (!c) return;
+    const { mode } = this;
+    if (mode === "draw") this.leaveCanvas();
+    if (this.link) this.link.follow = false;
+    this.mode = "camera";
+    this.hover = null;
+    const zoom = this.fitZoom(c);
+    this.fly(throughWindow(c.pose, c.size, zoom, this.window), () => {
+      this.attached = id;
+      this.zoom = zoom;
+      this.mode = mode;
+      this.syncContents();
+      this.refresh();
+    });
+    this.refresh();
+  }
+
+  /** Next or previous canvas in the project. */
+  step(by: number) {
+    const list = this.project.canvases;
+    if (!list.length) return;
+    const at = list.findIndex((c) => c.id === this.attached);
+    this.goTo(list[(at + by + list.length) % list.length].id);
+  }
+
+  /* Draw mode and camera mode */
+
+  toggle() {
+    if (this.mode === "draw") this.lookAround();
+    else this.draw();
+  }
+
+  lookAround() {
+    if (this.mode === "camera") return;
+    this.leaveCanvas();
+    this.mode = "camera";
+    this.syncContents();
+    // The host may have moved on while we were drawing.
+    if (this.link?.follow && this.link.last && this.link.last.pose !== this.canvas?.pose) this.trackHost();
+    this.moved();
+    this.refresh();
+  }
+
+  draw() {
+    if (this.mode === "draw") return;
+    this.land();
+    if (!this.canvas) this.newView();
+    this.mode = "draw";
+    this.hover = null;
+    this.syncContents();
+    this.moved();
+    this.refresh();
+  }
+
+  /** A new canvas at the current camera: the host's own view when following one, otherwise the window. */
+  private newView() {
+    const live = this.link?.follow ? this.link.last : null;
+    const pose = live?.pose ?? this.camera;
+    const [w, h] = this.window;
+    const size: Vec2 = pose.aspect > w / h ? [w, w / pose.aspect] : [h * pose.aspect, h];
+    const c = newCanvas(this.project, "View", size.map(Math.round) as Vec2, pose, { host: live?.host ?? null });
+    const twin = this.project.canvases.find((x) => !x.base && isClose(x.pose, pose));
+    this.fresh = c.id;
+    this.attached = c.id;
+    this.zoom = this.fitZoom(c);
+    this.show((p) => edit.addCanvas(p, c));
+    this.setOffer(twin?.id ?? null);
+  }
+
+  private setOffer(id: string | null) {
+    clearTimeout(this.offerTimer);
+    this.offer = id;
+    if (id) this.offerTimer = window.setTimeout(() => this.setOffer(null), OFFER_MS);
+    this.changed();
+  }
+
+  /** Use the nearby canvas instead of the new one. */
+  takeOffer() {
+    const id = this.offer;
+    if (!id) return;
+    this.setOffer(null);
+    this.goTo(id);
+  }
+
+  /** A new canvas nobody drew on is dropped on the way out. */
+  private leaveCanvas() {
+    const c = this.canvas;
+    this.setOffer(null);
+    this.selection = new Set();
+    if (c && c.id === this.fresh && !c.strokes.length) {
+      this.attached = null;
+      this.show((p) => edit.removeCanvas(p, c.id));
+    }
+    this.fresh = null;
+  }
+
+  /** The first stroke settles where it belongs. */
+  onStroke() {
+    if (this.offer) this.setOffer(null);
+    if (!this.activeLayer.visible) this.show((p) => edit.showLayer(p, this.activeLayer.id, true));
+    if (this.author.name) {
+      const a = this.author;
+      const known = this.project.authors.find((x) => x.id === a.id);
+      if (known?.name !== a.name || known.color !== a.color) this.show((p) => edit.upsertAuthor(p, a));
+    }
+  }
+
+  removeCurrent() {
+    const c = this.canvas;
+    if (!c || c.base) return;
+    this.store.apply((p) => edit.removeCanvas(p, c.id), c.id);
+  }
+
+  /** Canvas frames as seen from the camera. */
+  frames(): Frame[] {
+    return this.project.canvases.flatMap((c) => {
+      const depth = this.depthOf(c);
+      const f = placeFrame(c, depth, this.camera, this.window, this.isHidden(c, depth));
+      return f ? [f] : [];
+    });
+  }
+
+  /** How far in front of its camera a frame hangs: part of the way to what it looks at, so it stands clear of the model. */
+  private depthOf(c: Canvas): number {
+    if (c.base) return distance(c.pose);
+    const key = `${serialOf(c.pose)} ${this.contents.version}`;
+    const known = this.depths.get(c.id);
+    if (known?.key === key) return known.depth;
+    const r = ray(c.pose, [0, 0]);
+    const depth = (this.stage.hit(r.origin, r.direction) ?? distance(c.pose)) * STANDOFF;
+    this.depths.set(c.id, { key, depth });
+    return depth;
+  }
+
+  private hiddenFrom = "";
+  private hiddenIds = new Map<string, boolean>();
+  /** Whether the model is in front of a frame's marker. Checked once per camera position. */
+  private isHidden(c: Canvas, depth: number): boolean {
+    if (!this.hasModels || this.flight) return this.hiddenIds.get(c.id) ?? false;
+    const from = JSON.stringify(this.camera.position);
+    if (from !== this.hiddenFrom) {
+      this.hiddenFrom = from;
+      this.hiddenIds.clear();
+    }
+    let hidden = this.hiddenIds.get(c.id);
+    if (hidden === undefined) {
+      const r = ray(c.pose, [0, 0]);
+      const at = add(r.origin, mul(r.direction, depth * 0.995));
+      const eye = this.camera.position;
+      const hit = this.stage.hit(eye, [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]]);
+      hidden = hit !== null && hit < 0.98;
+      this.hiddenIds.set(c.id, hidden);
+    }
+    return hidden;
+  }
+
+  frameAt(x: number, y: number) {
+    return frameAt(this.frames(), x, y)?.canvas.id ?? null;
+  }
+
+  /* People and pens */
+
+  setPen(change: Partial<App["pen"]>) {
+    this.pen = { ...this.pen, ...change };
+    this.tool = "pen";
+    if (change.width) this.config.width = change.width;
+    if (change.color) this.author = { ...this.author, color: change.color };
+    if (this.author.id === this.config.author.id) this.config.author = this.author;
+    this.keepConfig();
+    this.changed();
+  }
+
+  setAuthor(a: Author) {
+    this.author = a;
+    this.pen = { ...this.pen, color: a.color };
+    if (a.name) this.show((p) => edit.upsertAuthor(p, a));
+    this.changed();
+  }
+
+  private configTimer = 0;
+  keepConfig() {
+    clearTimeout(this.configTimer);
+    this.configTimer = window.setTimeout(() => void saveConfig(this.shell, this.config).catch(() => {}), 600);
+  }
+
+  /* Opening */
+
+  private replace(bundle: Bundle, path: string | null) {
+    this.contents.dispose();
+    this.sheetView.clear();
+    this.assets = bundle.assets;
+    this.contents = this.newContents();
+    this.path = path;
+    this.attached = null;
+    this.fresh = null;
+    this.lines = null;
+    this.depths.clear();
+    this.savedIds = path ? allIds(bundle.project) : new Set();
+    this.store.reset(bundle.project);
+    this.saved = this.project;
+    this.layer = this.project.layers.findLast((l) => l.visible)?.id ?? this.project.layers[0].id;
+    this.shell.setTitle(`${this.project.name} - Markup`);
+  }
+
+  private startBlank() {
+    this.replace({ project: newProject("Untitled", this.config.palette), assets: new Map() }, null);
+    this.show((p) =>
+      edit.addSheets(p, [{ kind: "blank", name: "Sheet", file: null, page: null, size: BLANK, scale: 1 }], null),
+    );
+    this.saved = this.project;
+    this.openFirst();
+  }
+
+  /** Start where there is something to see: the first canvas, or the whole model. */
+  private openFirst() {
+    const first = this.project.canvases[0];
+    if (first) {
+      this.attached = first.id;
+      this.mode = first.base ? "draw" : "camera";
+      this.zoom = this.fitZoom(first);
+      this.camera = throughWindow(first.pose, first.size, this.zoom, this.window);
+    } else {
+      this.mode = "camera";
+      this.camera = { ...fallbackCamera(), aspect: this.window[0] / this.window[1] };
+      const { centre, radius } = this.stage.sphere(true);
+      this.camera = standardView(this.camera, "corner", centre, radius);
+    }
+    this.syncContents();
+    this.moved();
+    this.refresh();
+  }
+
+  private async mayDiscard(): Promise<boolean> {
+    if (!this.unsaved) return true;
+    const choice = await this.prompts.ask(`Save changes to ${this.project.name}?`, "Otherwise they are lost.", [
+      { value: "save", label: "Save" },
+      { value: "discard", label: "Don't save" },
+      { value: "", label: "Cancel" },
+    ]);
+    if (choice === "save") return this.save();
+    return choice === "discard";
+  }
+
+  watchClose() {
+    this.shell.onClose(() => this.unsaved, () => this.mayDiscard());
+  }
+
+  async newFile() {
+    if (await this.mayDiscard()) this.startBlank();
+  }
+
+  static readonly TYPES = ["zip", "json", "pdf", ...Object.keys(IMAGE_TYPES), ...MODEL_TYPES];
+
+  async openDialog() {
+    await this.open(await this.shell.pickFiles(App.TYPES));
+  }
+  async openFolderDialog() {
+    const path = await this.shell.pickFolder("Open a project folder");
+    if (path) await this.open([{ project: path }]);
+  }
+
+  /** Open whatever was picked, dropped, or named on the command line. */
+  async open(items: Opened[]) {
+    for (const item of items) {
+      await this.during(async () => {
+        if ("project" in item) await this.openProject(await this.shell.readProject(item.project), item.project);
+        else if (isZip(item.file.name)) await this.openProject(await readZip(await item.file.bytes()), item.file.path);
+        else await this.addBase(item.file);
+      });
+    }
+  }
+
+  private async openProject(bundle: Bundle, path: string | null) {
+    if (bundle.project.id === this.project.id && path !== this.path) {
+      const choice = await this.prompts.ask(
+        `Merge this copy of ${this.project.name}?`,
+        "It is the same project. Merging adds its new markups to the one you have open.",
+        [
+          { value: "merge", label: "Merge" },
+          { value: "open", label: "Open it instead" },
+          { value: "", label: "Cancel" },
+        ],
+      );
+      if (choice === "merge") {
+        const m = merge({ project: this.project, assets: this.assets }, bundle);
+        for (const [k, v] of m.bundle.assets) this.assets.set(k, v);
+        this.store.apply(() => m.bundle.project, this.attached);
+        this.prompts.say(
+          m.strokes || m.canvases
+            ? `Merged ${count(m.strokes, "stroke")}${m.canvases ? ` and ${count(m.canvases, "new view")}` : ""}.`
+            : "Merged. There was nothing new in this copy.",
+        );
+        return;
+      }
+      if (choice !== "open") return;
+    }
+    if (!(await this.mayDiscard())) return;
+    this.replace(bundle, path);
+    await this.contents.sync(this.project, true);
+    this.openFirst();
+  }
+
+  /** Bring an image, PDF or model into the project. */
+  async addBase(file: Picked): Promise<void> {
+    const ext = extension(file.name);
+    const stem = file.name.replace(/\.[^.]+$/, "");
+    const stored = `bases/${slug(stem)}-${newId("f").slice(2)}.${ext}`;
+    const bytes = await file.bytes();
+    let added: string | null = null;
+    if (MODEL_TYPES.includes(ext)) {
+      await this.addModel(stem, stored, bytes);
+      return;
+    }
+    const sheet = { name: stem, file: stored, page: null as number | null };
+    if (IMAGE_TYPES[ext]) {
+      const picture = await readImage(bytes);
+      const size: Vec2 = [picture.width, picture.height];
+      picture.close();
+      this.assets.set(stored, bytes);
+      this.store.apply((p) => {
+        const next = edit.addSheets(p, [{ ...sheet, kind: "image", size, scale: paperScale("image") }], this.stage.bounds());
+        added = next.canvases[next.canvases.length - 1].id;
+        return next;
+      });
+    } else if (ext === "pdf") {
+      const sizes = await pdfPages(bytes);
+      this.assets.set(stored, bytes);
+      const pages = sizes.map((size, i) => ({
+        ...sheet,
+        kind: "pdf" as const,
+        name: sizes.length > 1 ? `${stem} p${i + 1}` : stem,
+        page: i + 1,
+        size,
+        scale: paperScale("pdf"),
+      }));
+      this.store.apply((p) => {
+        const next = edit.addSheets(p, pages, this.stage.bounds());
+        added = next.canvases[next.canvases.length - pages.length].id;
+        return next;
+      });
+    } else {
+      throw new Error(`Markup can't open ${file.name}. It reads projects, PDFs, images and models (${MODEL_TYPES.join(", ")}).`);
+    }
+    this.nameAfter(stem);
+    this.mode = "draw";
+    this.attached = added;
+    if (this.canvas) this.fit();
+    this.refresh();
+  }
+
+  /** `replaces`: an earlier version of the same model, from the same host. */
+  private async addModel(name: string, stored: string, bytes: Uint8Array, replaces?: Model) {
+    const model: Model = { id: newId("model"), kind: "model", name, file: stored, up_axis: usualUp(stored) };
+    await this.contents.load(model, bytes);
+    this.assets.set(stored, bytes);
+    this.store.apply((p) => {
+      const rest = replaces ? { ...p, bases: p.bases.filter((b) => b.id !== replaces.id) } : p;
+      return edit.addModel(rest, model, this.stage.bounds());
+    });
+    this.nameAfter(name);
+    if (this.link?.follow && this.link.last) {
+      if (this.mode === "camera") this.trackHost();
+      return;
+    }
+    if (replaces) return;
+    this.mode = "camera";
+    this.attached = null;
+    const { centre, radius } = this.stage.sphere(false);
+    this.camera = standardView({ ...fallbackCamera(), aspect: this.window[0] / this.window[1] }, "corner", centre, radius);
+    this.syncContents();
+    this.moved();
+    this.refresh();
+  }
+
+  /** An unnamed project takes the name of the first thing opened in it. */
+  private nameAfter(name: string) {
+    if (!this.path && this.project.name === "Untitled") this.rename(name);
+  }
+
+  rename(name: string) {
+    if (!name.trim() || name === this.project.name) return;
+    this.show((p) => ({ ...p, name: name.trim() }));
+    this.shell.setTitle(`${name.trim()} - Markup`);
+  }
+
+  /* Saving and exporting */
+
+  save = async (): Promise<boolean> => {
+    if (this.path) return this.saveTo(this.path);
+    const path = await this.shell.pickSave(this.project.name, false);
+    if (!path) return false;
+    if (this.shell.files) this.rename(path.split(/[/\\]/).at(-1)!.replace(/(\.markup)?(\.zip)?$/i, ""));
+    return this.saveTo(path);
+  };
+
+  /** One zip to pass to someone else. The open project stays where it is. */
+  async sendCopy() {
+    const path = await this.shell.pickSave(this.project.name, true);
+    if (!path) return;
+    await this.during(async () => {
+      await this.shell.saveProject(path, await this.filesOf(this.stamped()));
+      this.prompts.say("Saved a copy to send. Open the reply here to merge it.");
+    });
+  }
+
+  private stamped = () => ({ ...withRemovals(this.project, this.savedIds), modified: now() });
+
+  private async saveTo(path: string): Promise<boolean> {
+    const done = await this.during(async () => {
+      const before = this.project;
+      const project = this.stamped();
+      await this.shell.saveProject(path, await this.filesOf(project));
+      this.savedIds = allIds(project);
+      const untouched = this.project === before;
+      this.show((p) => ({ ...p, removed: project.removed, modified: project.modified }));
+      if (untouched) this.saved = this.project;
+      if (this.shell.files) this.path = path;
+      this.prompts.say(this.unsaved ? "Saved. There are newer changes." : "Saved.");
+      return true;
+    });
+    return done ?? false;
+  }
+
+  /** Everything in a project folder, with a picture of each canvas. Pictures are kept until the canvas changes. */
+  private async filesOf(p: Project): Promise<Files> {
+    await this.contents.sync(p, !this.hasModels);
+    const files = projectFiles(p);
+    const raster = makeRaster(p, this.stage, this.contents.painter, PREVIEW);
+    const shown = [p.display, this.contents.version, ...p.layers.map((l) => l.id + l.visible)].join(" ");
+    for (const c of p.canvases) {
+      let kept = this.previews.get(c);
+      if (kept?.key !== shown) {
+        kept = { key: shown, bytes: await raster.composite(c, stacked(p, c)) };
+        this.previews.set(c, kept);
+      }
+      files.set(`canvases/${c.id}.png`, kept.bytes);
+    }
+    for (const b of p.bases) if (b.file) files.set(b.file, this.assets.get(b.file)!);
+    return files;
+  }
+
+  /** From the export dialog. Returns where the files went, or null. */
+  async export(request: ExportRequest, folder: string | null): Promise<string[] | null> {
+    const paths = await this.during(async () => {
+      const bundle = this.current();
+      const { files, warnings } = await exportProject(bundle, request, await this.rasterFor(bundle));
+      const written = await this.shell.writeFiles(folder, slug(this.project.name), files);
+      this.prompts.say([`Exported ${count(written.length, "file")}.`, ...warnings].join(" "));
+      return written;
+    });
+    return paths ?? null;
+  }
+
+  private current = (): Bundle => ({ project: this.project, assets: this.assets });
+
+  private async rasterFor(b: Bundle) {
+    if (b.project === this.project) {
+      await this.contents.sync(b.project, !this.hasModels);
+      return makeRaster(b.project, this.stage, this.contents.painter);
+    }
+    return rasterOf(b, (problem) => this.prompts.say(problem));
+  }
+
+  /** What commands from connectors run against. */
+  host(version: string): Host {
+    return {
+      version,
+      open: (path) => this.shell.readProject(path),
+      current: this.current,
+      save: async (path, bundle) => this.shell.saveProject(path, new Map([...projectFiles(bundle.project), ...bundle.assets])),
+      write: (folder, files) => this.shell.writeFiles(folder, "", files),
+      raster: (b) => this.rasterFor(b),
+    };
+  }
+
+  /* Hosts */
+
+  async connect(version: string) {
+    if (!this.shell.bridge) return;
+    await startLink(this.shell.bridge, {
+      source: (name) => {
+        this.link = name ? { source: name, last: null, follow: true } : null;
+        if (name) this.show((p) => (p.source ? p : { ...p, source: name }));
+        this.refresh();
+      },
+      camera: (c) => {
+        if (!this.link) return;
+        this.link.last = c;
+        if (this.link.follow && this.mode === "camera") this.trackHost();
+      },
+      model: async (path, name) => {
+        const item = await this.shell.openPath(path);
+        if (!("file" in item)) throw new Error(`${path} is a folder.`);
+        const bytes = await item.file.bytes();
+        const stored = `bases/${slug(name)}-${newId("f").slice(2)}.${extension(path)}`;
+        const old = this.project.bases.find((b): b is Model => b.kind === "model" && b.name === name);
+        if (this.mode === "draw" && !this.hasModels) this.lookAround();
+        await this.addModel(name, stored, bytes, old);
+      },
+      command: (c: Command): Promise<Result> => run(c, this.host(version)),
+    });
+  }
+
+  private trackHost() {
+    const last = this.link?.last;
+    if (!last) return;
+    this.land();
+    this.attached = null;
+    this.camera = fitAspect(last.pose, this.window[0] / this.window[1]);
+    this.moved();
+    this.refresh();
+  }
+
+  setFollow(on: boolean) {
+    if (!this.link) return;
+    this.link.follow = on;
+    if (on) {
+      this.lookAround();
+      this.trackHost();
+    }
+    this.refresh();
+  }
+}
+
+function fallbackCamera(): Pose {
+  return { projection: "perspective", position: [8, -10, 6], target: [0, 0, 0], up: [0, 0, 1], fov_deg: 45, aspect: 1.6, shift: [0, 0] };
+}
+
+/** Pictures of a project that isn't on screen, drawn on a stage of its own. */
+export async function rasterOf(b: Bundle, report: (problem: string) => void) {
+  const stage = new Stage(document.createElement("canvas"));
+  const contents = new Contents(stage, b.assets, report);
+  await contents.sync(b.project, !b.project.bases.some((x) => x.kind === "model"));
+  return makeRaster(b.project, stage, contents.painter);
+}

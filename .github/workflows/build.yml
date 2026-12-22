@@ -1,0 +1,65 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run app:build
+      - run: cargo test --release --features custom-protocol
+        working-directory: src-tauri
+
+      # Install it as a person would, then export the example with the installed app.
+      - name: Install and export
+        shell: pwsh
+        timeout-minutes: 10
+        run: |
+          $setup = Get-Item src-tauri/target/release/bundle/nsis/*-setup.exe
+          Start-Process $setup -ArgumentList "/S" -Wait
+          $markup = "$env:LOCALAPPDATA\Markup\markup.exe"
+          & $markup version | Tee-Object -Variable version
+          if ($version -notmatch "^markup \d") { throw "version printed: $version" }
+          & $markup export examples\courtyard.markup --format png,svg,pdf,review,dxf,json --out exports | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw "export exited with $LASTEXITCODE" }
+          & $markup export examples\missing.markup --format png --out nowhere | Out-Host
+          if ($LASTEXITCODE -ne 1) { throw "a missing project should exit with 1, not $LASTEXITCODE" }
+      - run: node tests/check-exports.mjs exports
+
+      - name: Pack the Blender add-on
+        shell: pwsh
+        run: Compress-Archive connectors/blender/*.py, connectors/blender/*.toml markup-blender.zip
+      - uses: actions/upload-artifact@v6
+        with:
+          name: markup-windows
+          path: |
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            markup-blender.zip
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with: { name: example-exports, path: exports, if-no-files-found: ignore }
