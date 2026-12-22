@@ -23,7 +23,7 @@ import * as edit from "./core/edit.ts";
 import type { ExportRequest } from "./core/export/index.ts";
 import { exportProject } from "./core/export/index.ts";
 import { slug } from "./core/export/select.ts";
-import { allIds, type Bundle, type Files, projectFiles, readZip, withRemovals } from "./core/format.ts";
+import { allIds, type Bundle, type Files, folderFiles, readZip, withRemovals } from "./core/format.ts";
 import { merge } from "./core/merge.ts";
 import {
   type Author,
@@ -161,7 +161,9 @@ export class App {
     return this.project.bases.some((b) => b.kind === "model");
   }
   get unsaved() {
-    return this.project !== this.saved;
+    const { bases, canvases } = this.project;
+    const untouched = !this.path && bases.every((b) => b.kind === "blank") && canvases.every((c) => !c.strokes.length);
+    return this.project !== this.saved && !untouched;
   }
   /** What draw mode will open from here. */
   get destination(): string {
@@ -824,19 +826,16 @@ export class App {
   /** Everything in a project folder, with a picture of each canvas. Pictures are kept until the canvas changes. */
   private async filesOf(p: Project): Promise<Files> {
     await this.contents.sync(p, !this.hasModels);
-    const files = projectFiles(p);
     const raster = makeRaster(p, this.stage, this.contents.painter, PREVIEW);
     const shown = [p.display, this.contents.version, ...p.layers.map((l) => l.id + l.visible)].join(" ");
-    for (const c of p.canvases) {
+    return folderFiles({ project: p, assets: this.assets }, async (c) => {
       let kept = this.previews.get(c);
       if (kept?.key !== shown) {
         kept = { key: shown, bytes: await raster.composite(c, stacked(p, c)) };
         this.previews.set(c, kept);
       }
-      files.set(`canvases/${c.id}.png`, kept.bytes);
-    }
-    for (const b of p.bases) if (b.file) files.set(b.file, this.assets.get(b.file)!);
-    return files;
+      return kept.bytes;
+    });
   }
 
   /** From the export dialog. Returns where the files went, or null. */
@@ -863,14 +862,8 @@ export class App {
 
   /** What commands from connectors run against. */
   host(version: string): Host {
-    return {
-      version,
-      open: (path) => this.shell.readProject(path),
-      current: this.current,
-      save: async (path, bundle) => this.shell.saveProject(path, new Map([...projectFiles(bundle.project), ...bundle.assets])),
-      write: (folder, files) => this.shell.writeFiles(folder, "", files),
-      raster: (b) => this.rasterFor(b),
-    };
+    const own = commandHost(this.shell, version, (problem) => this.prompts.say(problem));
+    return { ...own, current: this.current, raster: (b) => this.rasterFor(b) };
   }
 
   /* Hosts */
@@ -927,9 +920,24 @@ function fallbackCamera(): Pose {
 }
 
 /** Pictures of a project that isn't on screen, drawn on a stage of its own. */
-export async function rasterOf(b: Bundle, report: (problem: string) => void) {
+async function rasterOf(b: Bundle, report: (problem: string) => void, sharpness?: number) {
   const stage = new Stage(document.createElement("canvas"));
   const contents = new Contents(stage, b.assets, report);
   await contents.sync(b.project, !b.project.bases.some((x) => x.kind === "model"));
-  return makeRaster(b.project, stage, contents.painter);
+  return makeRaster(b.project, stage, contents.painter, sharpness);
+}
+
+/** Commands on projects named by path, with nothing on screen. */
+export function commandHost(shell: Shell, version: string, report: (problem: string) => void): Host {
+  return {
+    version,
+    open: (path) => shell.readProject(path),
+    current: () => null,
+    async save(path, b) {
+      const raster = await rasterOf(b, report, PREVIEW);
+      await shell.saveProject(path, await folderFiles(b, (c) => raster.composite(c, stacked(b.project, c))));
+    },
+    write: (folder, files) => shell.writeFiles(folder, "", files),
+    raster: (b) => rasterOf(b, report),
+  };
 }

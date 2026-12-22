@@ -24,7 +24,7 @@ body { user-select: none; -webkit-user-select: none; }
 #live { cursor: crosshair; }
 [data-mode="camera"] #live { cursor: grab; }
 [data-mode="camera"] #live:active { cursor: grabbing; }
-[data-tool="erase"] #live { cursor: none; }
+[data-mode="draw"][data-tool="erase"] #live { cursor: none; }
 body.over::after { content: ""; position: fixed; inset: 0; border: 3px solid var(--ink); pointer-events: none; }
 
 button, input, select { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; padding: 0; }

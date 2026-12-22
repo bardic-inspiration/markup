@@ -89,4 +89,4 @@ npm run app:build   # the installer
 
 ## Licence
 
-[Apache 2.0](LICENSE). Bundled libraries are listed in `THIRD-PARTY.md`, generated with each build.
+[Apache 2.0](LICENSE). The libraries in the interface and their licences are listed in `THIRD-PARTY.md`, installed beside the app. The Rust crates are in `src-tauri/Cargo.lock`.

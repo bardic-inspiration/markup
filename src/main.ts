@@ -5,11 +5,10 @@ import "@fontsource/zen-kaku-gothic-new/latin-ext-400.css";
 import "./ui/style.css";
 
 import { isTauri } from "@tauri-apps/api/core";
-import { App, rasterOf } from "./app.ts";
+import { App, commandHost } from "./app.ts";
 import { Input } from "./canvas/input.ts";
 import { View } from "./canvas/view.ts";
-import { type Host, parseArgs, run } from "./core/commands.ts";
-import { projectFiles } from "./core/format.ts";
+import { parseArgs, run } from "./core/commands.ts";
 import { Stage } from "./scene/stage.ts";
 import { browserShell } from "./shell/browser.ts";
 import type { Shell } from "./shell/shell.ts";
@@ -27,14 +26,7 @@ async function headless(shell: Shell, args: string[]) {
   window.requestAnimationFrame = (fn) => window.setTimeout(() => fn(performance.now()), 0);
   window.cancelAnimationFrame = (id) => clearTimeout(id);
   const problems: string[] = [];
-  const host: Host = {
-    version: __VERSION__,
-    open: (path) => shell.readProject(path),
-    current: () => null,
-    save: (path, b) => shell.saveProject(path, new Map([...projectFiles(b.project), ...b.assets])),
-    write: (folder, files) => shell.writeFiles(folder, "", files),
-    raster: (b) => rasterOf(b, (problem) => problems.push(problem)),
-  };
+  const host = commandHost(shell, __VERSION__, (problem) => problems.push(problem));
   try {
     const { lines, warnings } = await run(parseArgs(args), host);
     if (problems.length) throw new Error(problems.join("\n"));

@@ -81,6 +81,17 @@ export function projectFiles(p: Project): Files {
   return files;
 }
 
+/** Everything a project folder or zip holds. `preview` draws a canvas over its base, as PNG. */
+export async function folderFiles({ project, assets }: Bundle, preview: (c: Canvas) => Promise<Uint8Array>): Promise<Files> {
+  const files = projectFiles(project);
+  for (const c of project.canvases) files.set(`canvases/${c.id}.png`, await preview(c));
+  for (const b of project.bases) {
+    const bytes = b.file && assets.get(b.file);
+    if (bytes) files.set(b.file!, bytes);
+  }
+  return files;
+}
+
 /** Ids are used as file names, so they can't be allowed to wander. */
 const SAFE_ID = /^[a-z0-9][a-z0-9-]*$/i;
 const SAFE_BASE = /^bases\/[^/\\]+$/;

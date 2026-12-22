@@ -49,6 +49,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "export exited with $LASTEXITCODE" }
           & $markup export examples\missing.markup --format png --out nowhere | Out-Host
           if ($LASTEXITCODE -ne 1) { throw "a missing project should exit with 1, not $LASTEXITCODE" }
+          exit 0
       - run: node tests/check-exports.mjs exports
 
       - name: Pack the Blender add-on
