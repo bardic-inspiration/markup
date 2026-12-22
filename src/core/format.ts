@@ -137,7 +137,13 @@ export const zip = (files: Files): Uint8Array => zipSync(Object.fromEntries(file
 
 /** Files in a zip. If everything sits in one folder, as when a folder was zipped by hand, that folder is stripped. */
 export function unzip(bytes: Uint8Array): Files {
-  const all = Object.entries(unzipSync(bytes)).filter(([k]) => !k.endsWith("/") && !k.startsWith("__MACOSX/"));
+  let found: Record<string, Uint8Array>;
+  try {
+    found = unzipSync(bytes);
+  } catch {
+    throw new Error("This zip can't be read. It may be damaged or incomplete.");
+  }
+  const all = Object.entries(found).filter(([k]) => !k.endsWith("/") && !k.startsWith("__MACOSX/"));
   const root = all.map(([k]) => k).find((k) => k === "project.json" || k.endsWith("/project.json"));
   if (!root) throw new Error("This zip doesn't contain a Markup project.");
   const prefix = root.slice(0, -"project.json".length);

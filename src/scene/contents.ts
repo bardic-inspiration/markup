@@ -3,7 +3,7 @@
 import { drawStrokes } from "../canvas/ink.ts";
 import type { Files } from "../core/format.ts";
 import { isSheet, type Model, type Project, type Sheet, stacked } from "../core/model.ts";
-import { flatten, readModel } from "./models.ts";
+import { flatten, missingMeshes, readModel } from "./models.ts";
 import { SheetPainter } from "./sheets.ts";
 import type { Stage } from "./stage.ts";
 
@@ -36,13 +36,18 @@ export class Contents {
 
   /** Loads one model now. Throws if it can't be read. */
   async load(m: Model, bytes: Uint8Array): Promise<void> {
-    const mesh = flatten(await readModel(m.file, bytes), m.up_axis);
+    const root = await readModel(m.name + m.file.slice(m.file.lastIndexOf(".")), bytes);
+    const mesh = flatten(root, m.up_axis);
+    const missing = missingMeshes(root);
     if (!mesh.index.length && !mesh.lines.length) {
       throw new Error(
         m.file.endsWith(".3dm")
           ? `${m.name} has no meshes saved in it. In Rhino, shade the viewport, then save again.`
           : `${m.name} has no geometry to show.`,
       );
+    }
+    if (missing) {
+      this.report(`${missing} of the objects in ${m.name} have no saved mesh, so they don't show. In Rhino, shade the viewport, then save again.`);
     }
     this.stage.setModel(m.id, mesh);
     this.loaded.set(m.id, m.up_axis);

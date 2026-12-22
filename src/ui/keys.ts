@@ -44,6 +44,16 @@ export function bindKeys(app: App, ui: Ui) {
     Backspace: () => app.edit((p, id) => edit.removeStrokes(p, id, app.selection)),
   };
 
+  // The app runs in a web view, whose own shortcuts would reload or print it. Editing keys stay.
+  addEventListener("keydown", (e) => {
+    const editing = (e.ctrlKey || e.metaKey) && /^[acvxz]$/i.test(e.key);
+    if (/^F(3|5|7)$/.test(e.key) || ((e.ctrlKey || e.metaKey) && e.key.length === 1 && !editing)) e.preventDefault();
+  });
+  addEventListener("contextmenu", (e) => {
+    if (!typing(e)) e.preventDefault();
+  });
+  addEventListener("wheel", (e) => e.ctrlKey && e.preventDefault(), { passive: false });
+
   addEventListener("keydown", (e) => {
     if (document.querySelector("dialog[open]")) return;
     if (e.key === "Escape") {

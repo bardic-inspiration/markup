@@ -107,7 +107,7 @@
       ],
       "properties": {
         "id": {
-          "type": "string"
+          "$ref": "#/$defs/id"
         },
         "author": {
           "type": "string",
@@ -159,7 +159,7 @@
       ],
       "properties": {
         "id": {
-          "type": "string"
+          "$ref": "#/$defs/id"
         },
         "name": {
           "type": "string"
@@ -197,13 +197,14 @@
       ],
       "properties": {
         "id": {
-          "type": "string"
+          "$ref": "#/$defs/id"
         },
         "name": {
           "type": "string"
         },
         "color": {
-          "type": "string"
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
         }
       }
     },
@@ -285,7 +286,7 @@
       ],
       "properties": {
         "id": {
-          "type": "string"
+          "$ref": "#/$defs/id"
         },
         "kind": {
           "enum": [
@@ -346,7 +347,7 @@
       ],
       "properties": {
         "id": {
-          "type": "string"
+          "$ref": "#/$defs/id"
         },
         "kind": {
           "const": "model"
@@ -391,7 +392,7 @@
           "const": "markup/0.1"
         },
         "id": {
-          "type": "string"
+          "$ref": "#/$defs/id"
         },
         "name": {
           "type": "string"
@@ -459,14 +460,14 @@
         "canvases": {
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/id"
           },
           "description": "Canvas ids in order. Each is stored in canvases/<id>.json."
         },
         "removed": {
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/id"
           },
           "description": "Ids deleted after they were saved, so merging copies does not revive them."
         }
@@ -494,7 +495,7 @@
           "const": "markup/0.1"
         },
         "id": {
-          "type": "string"
+          "$ref": "#/$defs/id"
         },
         "name": {
           "type": "string"
@@ -557,7 +558,7 @@
             ],
             "properties": {
               "layer": {
-                "type": "string"
+                "$ref": "#/$defs/id"
               },
               "strokes": {
                 "type": "array",
@@ -692,7 +693,7 @@
           ],
           "properties": {
             "id": {
-              "type": "string"
+              "$ref": "#/$defs/id"
             },
             "name": {
               "type": "string"
@@ -755,7 +756,7 @@
             ],
             "properties": {
               "id": {
-                "type": "string"
+                "$ref": "#/$defs/id"
               },
               "name": {
                 "type": "string"
@@ -873,6 +874,11 @@
           }
         }
       }
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Letters, digits, - and _."
     }
   }
 }

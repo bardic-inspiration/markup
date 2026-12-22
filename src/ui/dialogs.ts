@@ -36,7 +36,7 @@ export function exportDialog(app: App) {
       h("span", {}, label, detail && h("small", {}, detail)));
   const toggle = <T>(set: Set<T>, v: T) => (on: boolean) => void (on ? set.add(v) : set.delete(v));
 
-  const go = h("button", { className: "main" }, "Export");
+  const go = h("button", { className: "main", autofocus: true }, "Export");
   const where = h("button", { className: "plain cut" });
   const note = h("p", { className: "note" });
   const update = () => {

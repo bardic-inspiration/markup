@@ -30,11 +30,6 @@ const glb: Kind = {
     const loader = new GLTFLoader().setDRACOLoader(draco).setMeshoptDecoder(MeshoptDecoder);
     try {
       return (await loader.parseAsync(b, "")).scene;
-    } catch (e) {
-      if (/buffer|\.bin|URI/i.test(String(e))) {
-        throw new Error("This glTF keeps its geometry in separate files. Export it as a single .glb instead.");
-      }
-      throw e;
     } finally {
       draco.dispose();
     }
@@ -61,7 +56,7 @@ const KINDS: Record<string, Kind> = {
     up: "Y",
     read: async (b) => {
       const made = new (await import("three/addons/loaders/ColladaLoader.js")).ColladaLoader().parse(text(b), "");
-      if (!made) throw new Error("This Collada file can't be read.");
+      if (!made) throw new Error("empty");
       return made.scene;
     },
   },
@@ -94,10 +89,21 @@ export const usualUp = (name: string) => KINDS[extension(name)].up;
 export async function readModel(name: string, bytes: Uint8Array): Promise<THREE.Object3D> {
   const kind = KINDS[extension(name)];
   if (!kind) throw new Error(`Markup can't read ${name}. Use ${MODEL_TYPES.join(", ")}.`);
-  const root = await kind.read(bytes.slice().buffer);
+  const root = await kind.read(bytes.slice().buffer).catch((e) => {
+    console.warn(e);
+    throw new Error(
+      extension(name) === "gltf"
+        ? `${name} can't be read. If its geometry is in separate files, export it as a single .glb instead.`
+        : `${name} can't be read. It may be damaged, or saved by a version this app doesn't know.`,
+    );
+  });
   root.updateMatrixWorld(true);
   return root;
 }
+
+/** Rhino surfaces that came without a mesh, so can't be shown. */
+export const missingMeshes = (root: THREE.Object3D): number =>
+  ((root.userData.warnings ?? []) as { type?: string }[]).filter((w) => w.type === "missing mesh").length;
 
 /** Everything visible under `root`, merged, in world space. */
 export function flatten(root: THREE.Object3D, up: Model["up_axis"]): ModelMesh {

@@ -68,7 +68,7 @@ export class Ui implements Prompts {
     return new Promise((done) => {
       const dialog = openDialog(title, h("p", {}, body), [
         ...buttons.map((b, i) =>
-          h("button", { className: i ? "plain" : "main", onclick: () => dialog.close(b.value) }, b.label),
+          h("button", { className: i ? "plain" : "main", autofocus: !i, onclick: () => dialog.close(b.value) }, b.label),
         ),
       ]);
       dialog.addEventListener("close", () => done(dialog.returnValue || null));
@@ -459,6 +459,9 @@ export class Ui implements Prompts {
     return h("section", { className: "title", "aria-label": "This view" },
       field("name", "View name"),
       field("caption", "Add a caption"),
+      !c.base && h("button", {
+        className: "small remove", title: "Delete this view", "aria-label": "Delete this view", onclick: () => app.removeCurrent(),
+      }, svg(ICONS.close, 14, 20)),
       h("div", { className: "cells" },
         h("select", {
           "aria-label": "Review status", "data-key": "status",

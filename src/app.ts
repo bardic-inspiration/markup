@@ -245,6 +245,7 @@ export class App {
   private onStill() {
     if (this.flight) return;
     this.stage.settle();
+    if (this.mode === "camera" && this.hasModels) this.findHidden();
     if (this.sketching && !this.sketchLines()) {
       const [pose, size] = this.view();
       const l = sketchView(this.stage.edges(), this.stage.curves(), pose, size, this.stage.depth(pose, size));
@@ -519,7 +520,7 @@ export class App {
   frames(): Frame[] {
     return this.project.canvases.flatMap((c) => {
       const depth = this.depthOf(c);
-      const f = placeFrame(c, depth, this.camera, this.window, this.isHidden(c, depth));
+      const f = placeFrame(c, depth, this.camera, this.window, this.hidden.has(c.id));
       return f ? [f] : [];
     });
   }
@@ -536,26 +537,21 @@ export class App {
     return depth;
   }
 
-  private hiddenFrom = "";
-  private hiddenIds = new Map<string, boolean>();
-  /** Whether the model is in front of a frame's marker. Checked once per camera position. */
-  private isHidden(c: Canvas, depth: number): boolean {
-    if (!this.hasModels || this.flight) return this.hiddenIds.get(c.id) ?? false;
-    const from = JSON.stringify(this.camera.position);
-    if (from !== this.hiddenFrom) {
-      this.hiddenFrom = from;
-      this.hiddenIds.clear();
-    }
-    let hidden = this.hiddenIds.get(c.id);
-    if (hidden === undefined) {
-      const r = ray(c.pose, [0, 0]);
-      const at = add(r.origin, mul(r.direction, depth * 0.995));
-      const eye = this.camera.position;
-      const hit = this.stage.hit(eye, [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]]);
-      hidden = hit !== null && hit < 0.98;
-      this.hiddenIds.set(c.id, hidden);
-    }
-    return hidden;
+  /** Canvases whose marker is behind the model. Looked up when the view is still; it is too slow to do while moving. */
+  private hidden = new Set<string>();
+  private findHidden() {
+    const eye = this.camera.position;
+    this.hidden = new Set(
+      this.project.canvases
+        .filter((c) => {
+          const r = ray(c.pose, [0, 0]);
+          const at = add(r.origin, mul(r.direction, this.depthOf(c)));
+          const hit = this.stage.hit(eye, [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]]);
+          return hit !== null && hit < 0.98;
+        })
+        .map((c) => c.id),
+    );
+    this.repaint();
   }
 
   frameAt(x: number, y: number) {
@@ -675,7 +671,7 @@ export class App {
   }
 
   private async openProject(bundle: Bundle, path: string | null) {
-    if (bundle.project.id === this.project.id && path !== this.path) {
+    if (bundle.project.id === this.project.id && (!path || path !== this.path)) {
       const choice = await this.prompts.ask(
         `Merge this copy of ${this.project.name}?`,
         "It is the same project. Merging adds its new markups to the one you have open.",

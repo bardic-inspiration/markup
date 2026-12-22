@@ -1,7 +1,7 @@
 /** Paints the window: the scene below, then ink, frames and guides on two clear layers above it. */
 
 import type { App } from "../app.ts";
-import { fromNdc, project, frame } from "../core/camera.ts";
+import { distance, fromNdc, project } from "../core/camera.ts";
 import { guidesFor, horizon } from "../core/guides.ts";
 import { type Canvas, stacked, type Vec2 } from "../core/model.ts";
 import { GRAPHITE } from "../scene/raster.ts";
@@ -257,8 +257,7 @@ export class View {
 function groundGrid(c: Canvas): [Vec2, Vec2][] {
   if (c.base || c.guides.length || c.pose.projection === "parallel") return [];
   const [x, y] = c.pose.target;
-  const reach = Math.hypot(...frame(c.pose, 1)[0].map((v, i) => v - c.pose.position[i])) * 20;
-  const step = 10 ** Math.round(Math.log10(reach / 12));
+  const step = 10 ** Math.round(Math.log10(distance(c.pose) / 8));
   const [cx, cy] = [Math.round(x / step) * step, Math.round(y / step) * step];
   const out: [Vec2, Vec2][] = [];
   const at = (px: number, py: number) => {

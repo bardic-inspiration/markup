@@ -16,10 +16,11 @@ export interface Config {
   author: Author;
 }
 
+const isColour = (c: unknown): c is string => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
 const colours = (v: unknown): string[] | null => {
   const list = Array.isArray(v) ? v : (v as { palette?: unknown } | null)?.palette;
   if (!Array.isArray(list)) return null;
-  const good = list.filter((c): c is string => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c));
+  const good = list.filter(isColour);
   return good.length ? good : null;
 };
 const between = (v: unknown, lo: number, hi: number, otherwise: number) =>
@@ -45,8 +46,8 @@ export async function loadConfig(shell: Shell): Promise<Config> {
     width: between(raw.width, 0.5, 40, 3),
     pressure: between(raw.pressure, 0, 1, 1),
     author:
-      a && typeof a.id === "string" && typeof a.name === "string"
-        ? { id: a.id, name: a.name, color: typeof a.color === "string" ? a.color : palette[0] }
+      a && /^[\w-]+$/.test(a.id ?? "") && typeof a.name === "string"
+        ? { id: a.id, name: a.name, color: isColour(a.color) ? a.color : palette[0] }
         : { id: newId("author"), name: "", color: palette[0] },
   };
 }

@@ -46,6 +46,17 @@ describe("files", () => {
   });
 });
 
+it("refuses colours and ids that could carry markup", async () => {
+  const b = await sample();
+  for (const bad of [
+    { authors: [{ id: "a", name: "A", color: '"><img src=x onerror=alert(1)>' }] },
+    { layers: [{ ...b.project.layers[0], id: '"><script>' }] },
+  ]) {
+    const files = projectFiles({ ...b.project, canvases: [], ...bad });
+    await expect(readProject(async (p) => files.get(p) ?? b.assets.get(p)!)).rejects.toThrow(/project.json is not valid/);
+  }
+});
+
 describe("edits", () => {
   const base = newProject();
   const canvas = newCanvas(base, "View", [1440, 900], persp);
