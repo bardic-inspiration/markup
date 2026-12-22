@@ -124,7 +124,7 @@ describe("dxf", () => {
     expect(xs("plan.dxf")[0]).toBeCloseTo((100 * 0.0254) / 72, 5);
     expect(xs("view-01.dxf")[0]).toBeCloseTo(300, 5);
   });
-  it("matches colours to AutoCAD's", () => {
+  it("matches colors to AutoCAD's", () => {
     expect(nearestAci("#ff0000")).toBe(1);
     expect(nearestAci("#000000")).toBe(7);
     expect(nearestAci("#0000ff")).toBe(5);
@@ -143,7 +143,7 @@ describe("commands", () => {
     });
     expect(() => parseArgs(["export", "a", "--format", "gif", "--out", "x"])).toThrow(/Unknown format/);
     expect(() => parseArgs(["export", "a", "--out", "x"])).toThrow(/which formats/);
-    expect(() => parseArgs(["export", "a", "--colour", "x"])).toThrow(/Unknown option/);
+    expect(() => parseArgs(["export", "a", "--color", "x"])).toThrow(/Unknown option/);
     expect(parseArgs(["export", "--help"])).toEqual({ name: "help" });
   });
   it("runs through the same export", async () => {

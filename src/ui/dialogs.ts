@@ -101,7 +101,7 @@ export function preferences(app: App) {
         },
       }), level)),
       app.shell.configPath && h("p", { className: "note" },
-        "Ink colours are listed in ", h("span", { className: "path" }, app.shell.configPath),
+        "Ink colors are listed in ", h("span", { className: "path" }, app.shell.configPath),
         ". Set palette_file there to share one palette from a file share."),
     ), []);
 }
@@ -114,7 +114,7 @@ const KEYS: [string, string][] = [
   ["S", "Select"],
   ["G", "Perspective guides"],
   ["[ and ]", "Lineweight"],
-  ["1 to 9", "Ink colour"],
+  ["1 to 9", "Ink color"],
   ["Ctrl+Z, Ctrl+Y", "Undo, redo"],
   ["Right button or pen button", "Erase while held"],
   ["Wheel", "Zoom"],

@@ -29,7 +29,7 @@ Give a message an `id` to match its answer: `{"id": 7, "ok": true, "result": …
 }
 ```
 
-`source` is shown to people. Leave it out for a tool that only sends commands. `convention` describes the host's world, so the connector never converts anything itself. `scale` is metres per host unit.
+`source` is shown to people. Leave it out for a tool that only sends commands. `convention` describes the host's world, so the connector never converts anything itself. `scale` is meters per host unit.
 
 | Host | up | handedness | scale |
 |---|---|---|---|
@@ -64,8 +64,8 @@ Send one whenever the camera changes, and nothing while it is still.
 - Everything is in the host's own coordinates and units.
 - `fov_deg` is vertical. A `parallel` pose has `height`, the visible height in host units, instead.
 - `aspect` is the viewport's width over its height.
-- `shift` (optional) is the offset of the picture's centre from the view axis, in half-widths and half-heights. From an OpenGL projection matrix `P` (row, column): `[P02, P12]` in perspective, `[-P03, -P13]` in parallel.
-- `distance` (optional) is how far away the host's orbit centre is.
+- `shift` (optional) is the offset of the picture's center from the view axis, in half-widths and half-heights. From an OpenGL projection matrix `P` (row, column): `[P02, P12]` in perspective, `[-P03, -P13]` in parallel.
+- `distance` (optional) is how far away the host's orbit center is.
 - `scene` and `tag` (optional) name the level, scene or checkpoint. They are stored with each canvas.
 - `raw` (optional) is anything that describes the host camera exactly. It is stored untouched beside the normalized pose.
 

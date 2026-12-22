@@ -17,7 +17,7 @@ interface PoseBase {
   up: Vec3;
   /** Width over height. */
   aspect: number;
-  /** Lens shift: offset of the picture's centre from the view axis, in half-widths and half-heights. */
+  /** Lens shift: offset of the picture's center from the view axis, in half-widths and half-heights. */
   shift: Vec2;
 }
 
@@ -155,10 +155,10 @@ export function newId(prefix: string): string {
 
 export const now = () => new Date().toISOString();
 
-/** Metres per PDF point, and per image pixel at the CSS 96 to the inch. */
+/** Meters per PDF point, and per image pixel at the CSS 96 to the inch. */
 export const paperScale = (kind: Sheet["kind"]) => 0.0254 / (kind === "pdf" ? 72 : 96);
 
-/** Ink colours, named after the pigments. */
+/** Ink colors, named after the pigments. */
 export const PALETTE = ["#000000", "#c8102e", "#0a3a82", "#0b6b4f", "#b8661b", "#6b7078"];
 
 export function newLayer(name: string, kind: LayerKind = "topic", group: string | null = null): Layer {

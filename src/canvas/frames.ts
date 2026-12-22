@@ -4,7 +4,7 @@ import { add, axes, frame, fromNdc, length, mul, project, sub } from "../core/ca
 import type { Canvas, Pose, Vec2, Vec3 } from "../core/model.ts";
 import { within } from "../ink/geometry.ts";
 
-/** The one colour in the interface. It never appears in the model or the ink palette. */
+/** The one color in the interface. It never appears in the model or the ink palette. */
 const BLUE = "33, 86, 255";
 
 export interface Frame {
@@ -12,7 +12,7 @@ export interface Frame {
   /** Screen corners from top left, clockwise. */
   corners: Vec2[];
   outline: Vec2[];
-  centre: Vec2;
+  center: Vec2;
   /** Which way the view looks, on screen. Short when it looks at or away from us. */
   heading: Vec2;
   /** 0 to 1: distant and hidden frames are fainter. */
@@ -53,14 +53,14 @@ export function placeFrame(c: Canvas, depth: number, view: Pose, window: Vec2, h
   const outline = rounded(corners3).map(to);
   const corners = corners3.map(to);
   const middle3 = mul(corners3.reduce(add), 1 / 4);
-  const centre = to(middle3);
-  if (!centre || outline.some((p) => !p) || corners.some((p) => !p)) return null;
+  const center = to(middle3);
+  if (!center || outline.some((p) => !p) || corners.some((p) => !p)) return null;
 
   const { forward } = axes(c.pose);
   const tip = to(add(middle3, mul(forward, depth * 0.01)));
   // Screen length the same step would have if it ran straight across the view.
   const reach = depth * 0.01 * unitScale(view, window, length(sub(middle3, view.position)));
-  const heading: Vec2 = tip ? [(tip[0] - centre[0]) / reach, (tip[1] - centre[1]) / reach] : [0, 0];
+  const heading: Vec2 = tip ? [(tip[0] - center[0]) / reach, (tip[1] - center[1]) / reach] : [0, 0];
 
   const area = Math.abs(shoelace(corners as Vec2[]));
   // A frame you are standing in would only be in the way.
@@ -71,7 +71,7 @@ export function placeFrame(c: Canvas, depth: number, view: Pose, window: Vec2, h
     canvas: c,
     corners: corners as Vec2[],
     outline: outline as Vec2[],
-    centre,
+    center,
     heading,
     strength: near * (0.35 + 0.65 * far) * (hidden ? 0.35 : 1),
     plan: c.base !== null,
@@ -114,7 +114,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, f: Frame, active: boole
   ctx.stroke();
 
   // The view tag from a plan drawing: a ring, and a solid point on the side it looks toward.
-  const [x, y] = f.centre;
+  const [x, y] = f.center;
   ctx.save();
   ctx.globalAlpha = k;
   ctx.fillStyle = `rgb(${BLUE})`;
@@ -153,7 +153,7 @@ export function drawFrame(ctx: CanvasRenderingContext2D, f: Frame, active: boole
 /** The frame under a point: a marker first, then the smallest frame around it. */
 export function frameAt(frames: Frame[], x: number, y: number): Frame | null {
   const near = frames
-    .map((f) => ({ f, d: Math.hypot(f.centre[0] - x, f.centre[1] - y) }))
+    .map((f) => ({ f, d: Math.hypot(f.center[0] - x, f.center[1] - y) }))
     .filter(({ d }) => d < 22)
     .sort((a, b) => a.d - b.d)[0];
   if (near) return near.f;

@@ -10,7 +10,7 @@ const must = (ok, message) => {
   if (!ok) throw new Error(message);
 };
 
-/** Shares of dark and mid-grey pixels in an 8-bit RGBA or RGB PNG, to tell a real picture from an empty one. */
+/** Shares of dark and mid-gray pixels in an 8-bit RGBA or RGB PNG, to tell a real picture from an empty one. */
 function tones(name) {
   const png = read(name);
   const [width, height, depth, type] = [png.readUInt32BE(16), png.readUInt32BE(20), png[24], png[25]];
@@ -25,7 +25,7 @@ function tones(name) {
   const size = type === 6 ? 4 : 3;
   const row = width * size;
   let above = new Uint8Array(row);
-  const count = { grey: 0, red: 0 };
+  const count = { gray: 0, red: 0 };
   for (let y = 0; y < height; y++) {
     const filter = raw[y * (row + 1)];
     const line = Uint8Array.from(raw.subarray(y * (row + 1) + 1, (y + 1) * (row + 1)));
@@ -39,19 +39,19 @@ function tones(name) {
     for (let x = 0; x < row; x += size) {
       const [r, g, b] = [line[x], line[x + 1], line[x + 2]];
       if (r > 150 && g < 70 && b < 90) count.red++;
-      else if (Math.abs(r - g) < 6 && r > 120 && r < 245) count.grey++;
+      else if (Math.abs(r - g) < 6 && r > 120 && r < 245) count.gray++;
     }
     above = line;
   }
-  return { grey: count.grey / (width * height), red: count.red / (width * height), size: [width, height] };
+  return { gray: count.gray / (width * height), red: count.red / (width * height), size: [width, height] };
 }
 
 const view = tones("courtyard-approach.png");
 must(view.size.join() === "2880,1800", `view is ${view.size}`);
-must(view.grey > 0.1, `the model is missing from the picture (${view.grey})`);
+must(view.gray > 0.1, `the model is missing from the picture (${view.gray})`);
 must(view.red > 0.001, `the ink is missing from the picture (${view.red})`);
 const base = tones("images/courtyard-approach.base.png");
-must(base.grey > 0.1 && base.red === 0, "the base picture should have the model and no ink");
+must(base.gray > 0.1 && base.red === 0, "the base picture should have the model and no ink");
 
 const index = JSON.parse(read("markup.json"));
 must(index.schema === "markup/0.1" && index.views.length === 2 && index.markups.length === 3, "markup.json is incomplete");

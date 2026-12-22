@@ -317,8 +317,8 @@ export class App {
       this.zoom = this.fitZoom(c);
       this.camera = throughWindow(c.pose, c.size, this.zoom, this.window);
     } else {
-      const { centre, radius } = this.stage.sphere(!this.hasModels);
-      this.fly(standardView(this.camera, this.hasModels ? "corner" : "top", centre, radius));
+      const { center, radius } = this.stage.sphere(!this.hasModels);
+      this.fly(standardView(this.camera, this.hasModels ? "corner" : "top", center, radius));
     }
     this.moved();
   }
@@ -351,7 +351,7 @@ export class App {
     this.refresh();
   }
 
-  /** Put what is mid-picture at the centre of the next turn. */
+  /** Put what is mid-picture at the center of the next turn. */
   pivot() {
     const r = ray(this.camera, [0, 0]);
     const d = this.stage.hit(r.origin, r.direction);
@@ -386,9 +386,9 @@ export class App {
   }
 
   standard(which: Standard) {
-    const { centre, radius } = this.stage.sphere(!this.hasModels);
+    const { center, radius } = this.stage.sphere(!this.hasModels);
     if (this.link) this.link.follow = false;
-    this.fly(standardView(this.camera, which, centre, radius * 1.1));
+    this.fly(standardView(this.camera, which, center, radius * 1.1));
     this.refresh();
   }
 
@@ -624,8 +624,8 @@ export class App {
     } else {
       this.mode = "camera";
       this.camera = { ...fallbackCamera(), aspect: this.window[0] / this.window[1] };
-      const { centre, radius } = this.stage.sphere(true);
-      this.camera = standardView(this.camera, "corner", centre, radius);
+      const { center, radius } = this.stage.sphere(true);
+      this.camera = standardView(this.camera, "corner", center, radius);
     }
     this.syncContents();
     this.moved();
@@ -767,8 +767,8 @@ export class App {
     if (replaces) return;
     this.mode = "camera";
     this.attached = null;
-    const { centre, radius } = this.stage.sphere(false);
-    this.camera = standardView({ ...fallbackCamera(), aspect: this.window[0] / this.window[1] }, "corner", centre, radius);
+    const { center, radius } = this.stage.sphere(false);
+    this.camera = standardView({ ...fallbackCamera(), aspect: this.window[0] / this.window[1] }, "corner", center, radius);
     this.syncContents();
     this.moved();
     this.refresh();

@@ -158,7 +158,7 @@ export class Input {
   };
   private turning = false;
 
-  /** Centre and spread of the first two contacts. */
+  /** Center and spread of the first two contacts. */
   private middle() {
     const [a, b] = [...this.downs.values()];
     return b

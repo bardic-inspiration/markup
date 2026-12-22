@@ -46,7 +46,7 @@ describe("files", () => {
   });
 });
 
-it("refuses colours and ids that could carry markup", async () => {
+it("refuses colors and ids that could carry markup", async () => {
   const b = await sample();
   for (const bad of [
     { authors: [{ id: "a", name: "A", color: '"><img src=x onerror=alert(1)>' }] },

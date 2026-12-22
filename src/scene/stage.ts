@@ -68,9 +68,9 @@ export class Stage {
     weight: 1, key: KEY, shadow: null, shadowMatrix: new THREE.Matrix4(), offset: 0,
   }, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   private caster = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false });
-  private edgeLine = shader(glsl.LINE_VERTEX, glsl.LINE_FRAGMENT, { grey: 0.12, alpha: 0.42 }, { transparent: true });
-  private curveLine = shader(glsl.LINE_VERTEX, glsl.LINE_FRAGMENT, { grey: 0.2, alpha: 0.75 }, { transparent: true });
-  private borderLine = shader(glsl.LINE_VERTEX, glsl.LINE_FRAGMENT, { grey: 0.55, alpha: 1 });
+  private edgeLine = shader(glsl.LINE_VERTEX, glsl.LINE_FRAGMENT, { gray: 0.12, alpha: 0.42 }, { transparent: true });
+  private curveLine = shader(glsl.LINE_VERTEX, glsl.LINE_FRAGMENT, { gray: 0.2, alpha: 0.75 }, { transparent: true });
+  private borderLine = shader(glsl.LINE_VERTEX, glsl.LINE_FRAGMENT, { gray: 0.55, alpha: 1 });
 
   private quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
   private adder = shader(glsl.SCREEN_VERTEX, glsl.ADD_FRAGMENT, { map: null }, {
@@ -301,8 +301,8 @@ export class Stage {
 
   /** Near and far planes that just hold everything there is to see. */
   private depthRange(pose: Pose): Vec2 {
-    const { centre, radius } = this.sphere(true);
-    const middle = dot(sub(centre, pose.position), axes(pose).forward);
+    const { center, radius } = this.sphere(true);
+    const middle = dot(sub(center, pose.position), axes(pose).forward);
     const pad = radius * 1.05 + 1e-6;
     if (pose.projection === "parallel") return [middle - pad, middle + pad];
     const far = Math.max(middle + pad, pad * 0.01);
@@ -310,7 +310,7 @@ export class Stage {
   }
 
   /** A sphere around the models, and the sheets too when asked. */
-  sphere(sheets: boolean): { centre: Vec3; radius: number } {
+  sphere(sheets: boolean): { center: Vec3; radius: number } {
     const box = new THREE.Box3();
     const b = this.bounds();
     if (b) box.set(new THREE.Vector3(...b.min), new THREE.Vector3(...b.max));
@@ -320,9 +320,9 @@ export class Stage {
         box.union(s.mesh.geometry.boundingBox!);
       }
     }
-    if (box.isEmpty()) return { centre: [0, 0, 0], radius: 1 };
+    if (box.isEmpty()) return { center: [0, 0, 0], radius: 1 };
     const s = box.getBoundingSphere(new THREE.Sphere());
-    return { centre: s.center.toArray() as Vec3, radius: Math.max(s.radius, 1e-3) };
+    return { center: s.center.toArray() as Vec3, radius: Math.max(s.radius, 1e-3) };
   }
 
   private draw(scene: THREE.Object3D, to: THREE.WebGLRenderTarget) {
@@ -352,14 +352,14 @@ export class Stage {
     else light.set(Math.cos(turn), Math.sin(turn), c - 0.5).multiplyScalar(0.14 * Math.sqrt(b)).add(KEY).normalize();
     u.weight.value = fromSky ? (0.72 * 2) / 0.75 : 0.34 / 0.25;
 
-    const { centre, radius } = this.sphere(false);
+    const { center, radius } = this.sphere(false);
     const R = radius * 1.02;
     const sun = this.sun;
     Object.assign(sun, { left: -R, right: R, top: R, bottom: -R, near: 0, far: 2 * R });
     sun.updateProjectionMatrix();
-    sun.position.set(...centre).addScaledVector(light, R);
+    sun.position.set(...center).addScaledVector(light, R);
     sun.up.set(Math.cos(c * 6.283), Math.sin(c * 6.283), 0.01);
-    sun.lookAt(...centre);
+    sun.lookAt(...center);
     sun.updateMatrixWorld(true);
     u.shadowMatrix.value.multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse);
     u.offset.value = ((2 * R) / SHADOW) * 1.6;

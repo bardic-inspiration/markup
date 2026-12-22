@@ -159,7 +159,7 @@ export class View {
         ink.restore();
       }
       drawFrame(ink, f, on);
-      if (on) this.paintLabel(f.canvas.name, f.centre);
+      if (on) this.paintLabel(f.canvas.name, f.center);
     }
   }
 

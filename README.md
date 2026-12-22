@@ -15,7 +15,7 @@ Download the latest `markup-windows` build from the [Actions tab](https://github
 Markup opens on a blank sheet. Draw, or drop in an image, PDF, model or project.
 
 - **Draw and Camera** (Tab) are the two modes. In Camera you move around; Draw starts a new canvas from exactly there. Blue frames are canvases already in the scene: tap one to go back to it.
-- **The pen** has colour, lineweight and linetype behind one button. Weights are screen pixels, so the line under your hand is the same at any zoom.
+- **The pen** has color, lineweight and linetype behind one button. Weights are screen pixels, so the line under your hand is the same at any zoom.
 - **Layers** run through the whole project. A *topic* shows with the others, an *option* is one of several alternatives, and a *round* is everything from one review.
 - **Arctic and Sketch** are two ways to see a model: soft white shading, or a wireframe drawn with the same ink as your lines.
 - **The title block** holds the view's name, an optional caption and its review status.
@@ -61,7 +61,7 @@ It runs without a window, prints the files it wrote, and exits with 1 if somethi
 
 ## Settings
 
-`%USERPROFILE%\.markup\config.json` holds the ink colours, pen pressure and your name. Set `palette_file` to a JSON list of colours on a file share, and everyone who points at it gets the same palette.
+`%USERPROFILE%\.markup\config.json` holds the ink colors, pen pressure and your name. Set `palette_file` to a JSON list of colors on a file share, and everyone who points at it gets the same palette.
 
 ## Develop
 
@@ -87,6 +87,6 @@ npm run app:build   # the installer
 
 `tests/fixtures.blender.py` regenerates the cameras that `tests/blender.test.ts` checks ours against.
 
-## Licence
+## License
 
-[Apache 2.0](LICENSE). The libraries in the interface and their licences are listed in `THIRD-PARTY.md`, installed beside the app. The Rust crates are in `src-tauri/Cargo.lock`.
+[Apache 2.0](LICENSE). The libraries in the interface and their licenses are listed in `THIRD-PARTY.md`, installed beside the app. The Rust crates are in `src-tauri/Cargo.lock`.

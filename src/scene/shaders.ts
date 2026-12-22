@@ -1,5 +1,5 @@
 /**
- * Arctic shading. Values are "light", not colour: `encode` and `decode` convert, so light
+ * Arctic shading. Values are "light", not color: `encode` and `decode` convert, so light
  * can be averaged over many samples before it is clamped to paper white.
  */
 
@@ -74,10 +74,10 @@ export const LINE_VERTEX = /* glsl */ `
 `;
 export const LINE_FRAGMENT = /* glsl */ `
   out vec4 color;
-  uniform float grey;
+  uniform float gray;
   uniform float alpha;
   ${TONE}
-  void main() { color = vec4(encode(vec3(grey)), alpha); }
+  void main() { color = vec4(encode(vec3(gray)), alpha); }
 `;
 
 export const SHEET_VERTEX = /* glsl */ `

@@ -11,7 +11,7 @@ import { axes, dot, ray, toNdc } from "../camera.ts";
 import type { Canvas, Project, Vec2 } from "../model.ts";
 import { inkOf, type Variant } from "./select.ts";
 
-/** AutoCAD's 255 colours: nine fixed, 24 hues in ten shades, six greys. */
+/** AutoCAD's 255 colors: nine fixed, 24 hues in ten shades, six grays. */
 const ACI: [number, number, number, number][] = (() => {
   const fixed = [0xff0000, 0xffff00, 0x00ff00, 0x00ffff, 0x0000ff, 0xff00ff];
   const list = fixed.map((v, i) => [i + 1, v >> 16, (v >> 8) & 255, v & 255] as [number, number, number, number]);

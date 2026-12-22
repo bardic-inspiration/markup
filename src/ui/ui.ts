@@ -295,9 +295,9 @@ export class Ui implements Prompts {
             className: "swatch", style: `--ink:${c}`, title: `Ink ${i + 1}`, "aria-label": `Ink ${c}`,
             "aria-pressed": String(c === app.pen.color), onclick: () => app.setPen({ color: c }),
           })),
-        h("label", { className: `swatch any${custom ? " on" : ""}`, style: custom ? `--ink:${app.pen.color}` : "", title: "Any colour" },
+        h("label", { className: `swatch any${custom ? " on" : ""}`, style: custom ? `--ink:${app.pen.color}` : "", title: "Any color" },
           h("input", {
-            type: "color", value: app.pen.color, "aria-label": "Any colour",
+            type: "color", value: app.pen.color, "aria-label": "Any color",
             onchange: (e: Event) => app.setPen({ color: (e.target as HTMLInputElement).value }),
           })),
       ),

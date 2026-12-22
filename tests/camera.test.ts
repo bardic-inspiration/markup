@@ -116,7 +116,7 @@ it("spots near-duplicate views", () => {
 });
 
 it("reads cameras from hosts with other conventions", () => {
-  // Unreal: left-handed, Z up, centimetres, X forward, Y right.
+  // Unreal: left-handed, Z up, centimeters, X forward, Y right.
   const p = poseFromHost(
     { up: "Z", handedness: "left", scale: 0.01 },
     { position: [100, 200, 300], forward: [1, 0, 0], up: [0, 0, 1], projection: "perspective", fov_deg: 60, aspect: 2 },

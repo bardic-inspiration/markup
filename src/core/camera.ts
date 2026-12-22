@@ -130,7 +130,7 @@ export function throughWindow(p: Pose, size: Vec2, zoom: Zoom, window: Vec2): Po
   if (p.projection === "perspective") {
     return { ...p, aspect, shift, fov_deg: (2 * Math.atan(halfHeight(p) * grow)) / RAD };
   }
-  // Off-centre in a parallel view is just somewhere else.
+  // Off-center in a parallel view is just somewhere else.
   const { right, up } = axes(p);
   const height = p.height * grow;
   const move = add(mul(right, (shift[0] * height * aspect) / 2), mul(up, (shift[1] * height) / 2));
@@ -221,7 +221,7 @@ export function dolly(p: Pose, factor: number, ndc: Vec2 = [0, 0]): Pose {
   };
 }
 
-/** Walk: metres along right, level forward, and world up. */
+/** Walk: meters along right, level forward, and world up. */
 export function walk(p: Pose, right: number, forward: number, up: number): Pose {
   const { yaw } = turnOf(p);
   const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
@@ -249,8 +249,8 @@ export function between(a: Pose, b: Pose, t: number): Pose {
 
 export type Standard = "top" | "front" | "right" | "back" | "left" | "corner";
 
-/** Look at a box of the given centre and radius from a standard direction. */
-export function standardView(p: Pose, which: Standard, centre: Vec3, radius: number): Pose {
+/** Look at a box of the given center and radius from a standard direction. */
+export function standardView(p: Pose, which: Standard, center: Vec3, radius: number): Pose {
   const D = 90 * RAD;
   const turns: Record<Standard, Turn> = {
     top: { yaw: 0, pitch: D },
@@ -262,9 +262,9 @@ export function standardView(p: Pose, which: Standard, centre: Vec3, radius: num
   };
   const h = halfHeight(p) * Math.min(1, p.aspect);
   if (p.projection === "perspective") {
-    return turned({ ...p, shift: [0, 0] }, turns[which], centre, radius / Math.sin(Math.atan(h)));
+    return turned({ ...p, shift: [0, 0] }, turns[which], center, radius / Math.sin(Math.atan(h)));
   }
-  return turned({ ...p, shift: [0, 0], height: (2 * radius) / Math.min(1, p.aspect) }, turns[which], centre, radius * 4);
+  return turned({ ...p, shift: [0, 0], height: (2 * radius) / Math.min(1, p.aspect) }, turns[which], center, radius * 4);
 }
 
 /**
@@ -295,7 +295,7 @@ export function isClose(a: Pose, b: Pose): boolean {
 export interface Convention {
   up: "Y" | "Z";
   handedness: "right" | "left";
-  /** Metres per host unit. */
+  /** Meters per host unit. */
   scale: number;
 }
 

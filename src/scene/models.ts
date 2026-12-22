@@ -13,7 +13,7 @@ interface Kind {
 
 const text = (b: ArrayBuffer) => new TextDecoder().decode(b);
 
-/** Rhino's unit codes, in metres. */
+/** Rhino's unit codes, in meters. */
 const RHINO_UNITS: Record<number, number> = {
   1: 1e-6, 2: 1e-3, 3: 1e-2, 4: 1, 5: 1e3, 6: 2.54e-8, 7: 2.54e-5, 8: 0.0254, 9: 0.3048, 10: 1609.344, 14: 0.1,
 };
@@ -47,7 +47,7 @@ const KINDS: Record<string, Kind> = {
     up: "Y",
     read: async (b) => {
       const root = new (await import("three/addons/loaders/FBXLoader.js")).FBXLoader().parse(b, "");
-      // FBX counts in centimetres unless it says otherwise.
+      // FBX counts in centimeters unless it says otherwise.
       root.scale.multiplyScalar((Number(root.userData.unitScaleFactor) || 1) / 100);
       return root;
     },
