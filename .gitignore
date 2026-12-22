@@ -1,0 +1,7 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+connectors/**/__pycache__/
+*.blend1
+.DS_Store

@@ -1,0 +1,92 @@
+# Markup
+
+Sketch over images, PDFs and 3D models, then hand the sketch on: as pictures and PDFs, as markups that review software can edit, or as structured data with the exact camera behind every line.
+
+![A perspective sketch over a massing model](docs/sketch.png)
+
+Markup is a Windows desktop app. It has no server, no account and no cloud services. The full intent is in the [design brief](docs/design-brief.md).
+
+## Install
+
+Download the latest `markup-windows` build from the [Actions tab](https://github.com/bardic-inspiration/markup/actions/workflows/build.yml) and run the setup file. It installs for your user only and needs no administrator rights. The installer isn't signed, so Windows will ask you to confirm.
+
+## Use
+
+Markup opens on a blank sheet. Draw, or drop in an image, PDF, model or project.
+
+- **Draw and Camera** (Tab) are the two modes. In Camera you move around; Draw starts a new canvas from exactly there. Blue frames are canvases already in the scene: tap one to go back to it.
+- **The pen** has color, lineweight and linetype behind one button. Weights are screen pixels, so the line under your hand is the same at any zoom.
+- **Layers** run through the whole project. A *topic* shows with the others, an *option* is one of several alternatives, and a *round* is everything from one review.
+- **Arctic and Sketch** are two ways to see a model: soft white shading, or a wireframe drawn with the same ink as your lines.
+- **The title block** holds the view's name, an optional caption and its review status.
+
+Press `?` in the app for all shortcuts.
+
+Models: glTF/GLB, OBJ, FBX, STL, DAE and 3DM. Rhino files need saved render meshes, so shade the view before saving.
+
+### Reviewing with other people
+
+*Save a copy to send* writes the project as one `.markup.zip`. The reviewer opens it, draws, sets statuses and sends it back. Open their copy while yours is open and Markup offers to merge it: new ink and views are added, deletions on either side are kept, and the later status wins.
+
+### Blender
+
+1. In Blender 4.2 or later, go to Preferences > Get Extensions > Install from Disk and pick `markup-blender.zip`, from the same download as the installer.
+2. In the 3D viewport, open the sidebar (N), then the Markup tab.
+3. **Connect** makes Markup's camera follow the viewport. **Send model** shows the scene in Markup; send it again after changes.
+
+Other hosts can be added by speaking the [connector protocol](connectors/PROTOCOL.md).
+
+## Exports
+
+| Format | What it's for |
+|---|---|
+| PNG, SVG | One picture per view |
+| PDF | All views in one file. Pages that came from a PDF stay vector. |
+| Review PDF | Standard Ink and Line annotations with author, layer and status |
+| FDF | The same annotations alone, to import onto the original PDF |
+| DXF | Linework on layers. Plans are at true size and position. |
+| JSON | `markup.json`, strokes, cameras and images, for agents and scripts |
+
+The JSON export explains itself: it carries [a format description](schema/FORMAT.md) and [a JSON Schema](schema/markup-0.1.schema.json). Sketches are meant to be read as rays from one or more cameras, and the description says how.
+
+### Command line
+
+```
+markup export site-review.markup --format pdf,json --out exports
+markup export site-review.markup.zip --format png --view "Courtyard approach" --layer Landscape --out exports
+markup merge site-review.markup from-ada.markup.zip from-ben.markup.zip
+```
+
+It runs without a window, prints the files it wrote, and exits with 1 if something went wrong. In PowerShell, add `| Out-Host` so the prompt waits for it.
+
+## Settings
+
+`%USERPROFILE%\.markup\config.json` holds the ink colors, pen pressure and your name. Set `palette_file` to a JSON list of colors on a file share, and everyone who points at it gets the same palette.
+
+## Develop
+
+You need Node 22 and Rust. Node is only a build tool; the app doesn't use it.
+
+```
+npm install
+npm run app         # the desktop app, reloading as you edit
+npm run dev         # the same page in a browser, without files or connectors
+npm test
+npm run app:build   # the installer
+```
+
+| Folder | |
+|---|---|
+| `src/core` | Data model, file format, camera math, exporters, commands. No DOM. |
+| `src/ink` | Points to outlines, erasing, the hand-drawn look. No DOM. |
+| `src/canvas` | Tools, pointer input, drawing in 2D |
+| `src/scene` | three.js: models, sheets, arctic and sketch modes |
+| `src/ui`, `src/shell` | The interface; what differs between the desktop and a browser |
+| `src-tauri` | Files, command-line launch, the connector bridge |
+| `connectors` | The protocol and the Blender add-on |
+
+`tests/fixtures.blender.py` regenerates the cameras that `tests/blender.test.ts` checks ours against.
+
+## License
+
+[Apache 2.0](LICENSE). The libraries in the interface and their licenses are listed in `THIRD-PARTY.md`, installed beside the app. The Rust crates are in `src-tauri/Cargo.lock`.

@@ -1,0 +1,9 @@
+{
+  "bundle": {
+    "resources": {
+      "../connectors/blender/*": "connectors/blender/",
+      "../LICENSE": "LICENSE",
+      "../dist/THIRD-PARTY.md": "THIRD-PARTY.md"
+    }
+  }
+}

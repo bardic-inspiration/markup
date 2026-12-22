@@ -1,0 +1,884 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/bardic-inspiration/markup/schema/markup-0.1.schema.json",
+  "title": "Markup 0.1",
+  "description": "markup.json, the structured export. Project files are described by $defs/project and $defs/canvas.",
+  "$ref": "#/$defs/export",
+  "$defs": {
+    "pose": {
+      "type": "object",
+      "description": "A camera. World space is right-handed, Z up.",
+      "required": [
+        "position",
+        "target",
+        "up",
+        "projection",
+        "aspect",
+        "shift"
+      ],
+      "properties": {
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "World coordinates."
+        },
+        "target": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "A point on the view axis."
+        },
+        "up": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "projection": {
+          "enum": [
+            "perspective",
+            "parallel"
+          ]
+        },
+        "aspect": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Width over height."
+        },
+        "shift": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Lens shift in half-widths and half-heights. Zero for an ordinary camera."
+        },
+        "fov_deg": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 180,
+          "description": "Vertical field of view. Perspective only."
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Visible height in project units. Parallel only."
+        }
+      },
+      "if": {
+        "properties": {
+          "projection": {
+            "const": "perspective"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "fov_deg"
+        ]
+      },
+      "else": {
+        "required": [
+          "height"
+        ]
+      }
+    },
+    "stroke": {
+      "type": "object",
+      "required": [
+        "id",
+        "author",
+        "time",
+        "color",
+        "width",
+        "line",
+        "straight",
+        "points"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "author": {
+          "type": "string",
+          "description": "Id of an author, or empty."
+        },
+        "time": {
+          "type": "string",
+          "description": "When the stroke began. ISO 8601, UTC."
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Lineweight in canvas pixels at pressure 0.5."
+        },
+        "line": {
+          "enum": [
+            "solid",
+            "dashed",
+            "dotted"
+          ]
+        },
+        "straight": {
+          "type": "boolean",
+          "description": "Drawn with the straightedge: two points, constant weight."
+        },
+        "points": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "description": "Flat list, four numbers per point: x, y, pressure (0 to 1), milliseconds since the stroke began. Canvas pixels, origin top left, y down."
+        }
+      }
+    },
+    "layer": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "group",
+        "visible",
+        "created"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "topic",
+            "option",
+            "round"
+          ],
+          "description": "topic: stacks with other layers. option: an alternative, never combined with others in its group. round: markups from one review, named and dated."
+        },
+        "group": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Options with the same group are alternatives to each other."
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "created": {
+          "type": "string",
+          "description": "ISO 8601, UTC."
+        }
+      }
+    },
+    "author": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "color"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "required": [
+        "status",
+        "by",
+        "at"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "open",
+            "accepted",
+            "rejected",
+            "done"
+          ]
+        },
+        "by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "host": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "description": "The camera as the host application reported it.",
+          "required": [
+            "source",
+            "scene",
+            "tag"
+          ],
+          "properties": {
+            "source": {
+              "type": "string"
+            },
+            "scene": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tag": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "raw": {}
+          }
+        }
+      ]
+    },
+    "sheet": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "file",
+        "page",
+        "size",
+        "position",
+        "scale"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "enum": [
+            "blank",
+            "image",
+            "pdf"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "page": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "size": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Pixels, or points for PDF pages."
+        },
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "World position of the lower left corner. Sheets lie flat, facing up."
+        },
+        "scale": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Project units per pixel or point."
+        }
+      }
+    },
+    "model": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "name",
+        "file",
+        "up_axis"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "const": "model"
+        },
+        "name": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "up_axis": {
+          "enum": [
+            "Y",
+            "Z"
+          ],
+          "description": "Which way is up in the source file."
+        }
+      }
+    },
+    "project": {
+      "type": "object",
+      "description": "project.json",
+      "required": [
+        "schema",
+        "id",
+        "name",
+        "units",
+        "up_axis",
+        "source",
+        "created",
+        "modified",
+        "display",
+        "palette",
+        "authors",
+        "layers",
+        "bases",
+        "canvases",
+        "removed"
+      ],
+      "properties": {
+        "schema": {
+          "const": "markup/0.1"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "units": {
+          "type": "string"
+        },
+        "up_axis": {
+          "const": "Z"
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created": {
+          "type": "string",
+          "description": "ISO 8601, UTC."
+        },
+        "modified": {
+          "type": "string",
+          "description": "ISO 8601, UTC."
+        },
+        "display": {
+          "enum": [
+            "arctic",
+            "sketch"
+          ]
+        },
+        "palette": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          }
+        },
+        "authors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/author"
+          }
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/layer"
+          },
+          "minItems": 1,
+          "description": "Bottom to top."
+        },
+        "bases": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/sheet"
+              },
+              {
+                "$ref": "#/$defs/model"
+              }
+            ]
+          }
+        },
+        "canvases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "description": "Canvas ids in order. Each is stored in canvases/<id>.json."
+        },
+        "removed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "description": "Ids deleted after they were saved, so merging copies does not revive them."
+        }
+      }
+    },
+    "canvas": {
+      "type": "object",
+      "description": "canvases/<id>.json",
+      "required": [
+        "schema",
+        "id",
+        "name",
+        "caption",
+        "base",
+        "size",
+        "pose",
+        "host",
+        "guides",
+        "review",
+        "created",
+        "layers"
+      ],
+      "properties": {
+        "schema": {
+          "const": "markup/0.1"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "name": {
+          "type": "string"
+        },
+        "caption": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Id of the sheet this lies on. Null for a view into the 3D scene."
+        },
+        "size": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Canvas width and height in pixels."
+        },
+        "pose": {
+          "$ref": "#/$defs/pose"
+        },
+        "host": {
+          "$ref": "#/$defs/host"
+        },
+        "guides": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "description": "Vanishing points placed by hand, canvas pixels."
+        },
+        "review": {
+          "$ref": "#/$defs/review"
+        },
+        "created": {
+          "type": "string",
+          "description": "ISO 8601, UTC."
+        },
+        "layers": {
+          "type": "array",
+          "description": "Ink grouped by layer.",
+          "items": {
+            "type": "object",
+            "required": [
+              "layer",
+              "strokes"
+            ],
+            "properties": {
+              "layer": {
+                "$ref": "#/$defs/id"
+              },
+              "strokes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/stroke"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "camera": {
+      "type": "object",
+      "description": "The view's camera, as numbers and as matrices.",
+      "required": [
+        "position",
+        "target",
+        "up",
+        "projection",
+        "aspect",
+        "shift",
+        "view_matrix",
+        "projection_matrix"
+      ],
+      "properties": {
+        "position": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "World coordinates."
+        },
+        "target": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3,
+          "description": "A point on the view axis."
+        },
+        "up": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "projection": {
+          "enum": [
+            "perspective",
+            "parallel"
+          ]
+        },
+        "aspect": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Width over height."
+        },
+        "shift": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Lens shift in half-widths and half-heights. Zero for an ordinary camera."
+        },
+        "fov_deg": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 180,
+          "description": "Vertical field of view. Perspective only."
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Visible height in project units. Parallel only."
+        },
+        "view_matrix": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 16,
+          "maxItems": 16,
+          "description": "World to camera. Column-major, camera looks down -Z."
+        },
+        "projection_matrix": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 16,
+          "maxItems": 16,
+          "description": "Camera to clip space, OpenGL convention. Column-major."
+        }
+      }
+    },
+    "export": {
+      "type": "object",
+      "required": [
+        "schema",
+        "format",
+        "project",
+        "layers",
+        "authors",
+        "bases",
+        "views",
+        "markups"
+      ],
+      "properties": {
+        "schema": {
+          "const": "markup/0.1"
+        },
+        "format": {
+          "type": "string",
+          "description": "Plain-language description that travels with the export."
+        },
+        "project": {
+          "type": "object",
+          "required": [
+            "id",
+            "name",
+            "units",
+            "up_axis",
+            "source"
+          ],
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/id"
+            },
+            "name": {
+              "type": "string"
+            },
+            "units": {
+              "type": "string"
+            },
+            "up_axis": {
+              "const": "Z"
+            },
+            "source": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "layers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/layer"
+          }
+        },
+        "authors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/author"
+          }
+        },
+        "bases": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/sheet"
+              },
+              {
+                "$ref": "#/$defs/model"
+              }
+            ]
+          }
+        },
+        "views": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "caption",
+              "base",
+              "size",
+              "camera",
+              "host",
+              "review",
+              "base_image",
+              "images",
+              "strokes"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/$defs/id"
+              },
+              "name": {
+                "type": "string"
+              },
+              "caption": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "base": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "size": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "camera": {
+                "$ref": "#/$defs/camera"
+              },
+              "host": {
+                "$ref": "#/$defs/host"
+              },
+              "review": {
+                "$ref": "#/$defs/review"
+              },
+              "base_image": {
+                "type": "string",
+                "description": "The view without ink."
+              },
+              "images": {
+                "type": "array",
+                "description": "One entry, or one per option.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "layers",
+                    "image",
+                    "ink"
+                  ],
+                  "properties": {
+                    "layers": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
+                    "image": {
+                      "type": "string",
+                      "description": "Ink over the view."
+                    },
+                    "ink": {
+                      "type": "string",
+                      "description": "Ink alone, transparent."
+                    }
+                  }
+                }
+              },
+              "strokes": {
+                "type": "string",
+                "description": "File with this view's strokes: $defs/canvas."
+              }
+            }
+          }
+        },
+        "markups": {
+          "type": "array",
+          "description": "What was drawn, by layer, then by view.",
+          "items": {
+            "type": "object",
+            "required": [
+              "layer",
+              "views"
+            ],
+            "properties": {
+              "layer": {
+                "type": "string"
+              },
+              "views": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "view",
+                    "strokes",
+                    "bounds"
+                  ],
+                  "properties": {
+                    "view": {
+                      "type": "string"
+                    },
+                    "strokes": {
+                      "type": "integer"
+                    },
+                    "bounds": {
+                      "type": "array",
+                      "items": {
+                        "type": "number"
+                      },
+                      "minItems": 4,
+                      "maxItems": 4,
+                      "description": "Left, top, right, bottom of the ink, canvas pixels."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Letters, digits, - and _."
+    }
+  }
+}

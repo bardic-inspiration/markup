@@ -1,0 +1,66 @@
+{
+  "authors": [
+    {
+      "color": "#0b6b4f",
+      "id": "author-ada",
+      "name": "Ada"
+    }
+  ],
+  "bases": [
+    {
+      "file": "bases/massing-a4gi33.glb",
+      "id": "model-fbt32h",
+      "kind": "model",
+      "name": "massing",
+      "up_axis": "Y"
+    }
+  ],
+  "canvases": [
+    "view-01-v1ae3o",
+    "view-01-qlexh4"
+  ],
+  "created": "2026-12-22T07:41:03.614Z",
+  "display": "arctic",
+  "id": "project-7qqh6r",
+  "layers": [
+    {
+      "created": "2026-12-22T07:41:03.614Z",
+      "group": null,
+      "id": "layer-061oaf",
+      "kind": "topic",
+      "name": "Building",
+      "visible": true
+    },
+    {
+      "created": "2026-12-22T07:41:14.334Z",
+      "group": null,
+      "id": "layer-oi22ku",
+      "kind": "topic",
+      "name": "Entourage",
+      "visible": true
+    },
+    {
+      "created": "2026-12-22T07:41:15.118Z",
+      "group": null,
+      "id": "layer-5li0vw",
+      "kind": "topic",
+      "name": "Landscape",
+      "visible": true
+    }
+  ],
+  "modified": "2026-12-22T07:41:30.014Z",
+  "name": "Courtyard review",
+  "palette": [
+    "#000000",
+    "#c8102e",
+    "#0a3a82",
+    "#0b6b4f",
+    "#b8661b",
+    "#6b7078"
+  ],
+  "removed": [],
+  "schema": "markup/0.1",
+  "source": null,
+  "units": "m",
+  "up_axis": "Z"
+}

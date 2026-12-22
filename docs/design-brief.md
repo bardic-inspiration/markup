@@ -1,8 +1,8 @@
 # Design brief: sketch markup and collaboration tool
 
-**Version:** 1.0
-**Date:** 2026-12-21
-**Status:** Ready to start building. Scope, constraints and core UX are decided. Implementation details are proposals to confirm while building.
+**Version:** 1.1
+**Date:** 2026-12-22
+**Status:** First version built. Section 14 records the answers to the open questions, and section 16 where the build departs from this brief's proposals.
 
 How to read this brief:
 
@@ -459,17 +459,23 @@ Arctic mode and the sketch wireframe sit at the edge of "not a rendering app". T
 | P4 | Perspective guides, local handwriting experiment, naming touched model objects. |
 | Later | Drawing over the host window, server-based multiplayer, second-screen tablet. |
 
-## 14. Open questions
+## 14. Open questions, answered
 
-1. Is one pen-enabled machine acceptable for v1, or is a separate tablet essential?
-2. Which host comes first for camera sync: Rhino, or a game engine (which one)?
-3. Real plot units or screen units for lineweights?
-4. Real-time review only, or also asynchronous review with comment statuses?
-5. Is handwriting recognition needed in v1?
-6. Should the structured export name the model objects a sketch touches?
-7. Which operating systems must v1 support: Windows only, or Mac too?
-8. Will the tool be open source, and under which license?
-9. A working name.
+Answered 2026-12-22. These settle the matching **Open** marks in the sections above.
+
+| Question | Answer |
+|---|---|
+| 1. One pen-enabled machine, or a separate tablet? | Any pointer: mouse, touch, pen tablet. The app doesn't solve for the cursor, only for what happens beyond it. |
+| 2. First host for camera sync? | Blender. Free and open source first; paid apps such as Rhino later. |
+| 3. Plot units or screen units for lineweights? | Screen. |
+| 4. Real-time or asynchronous review? | Asynchronous. |
+| 5. Handwriting recognition in v1? | No. |
+| 6. Name the model objects a sketch touches? | Not yet; an engine can deduce that. The intent is not to draw *on* the objects but to project from one or several perspective viewports to interpret an overlay. |
+| 7. Operating systems? | Windows. |
+| 8. Open source? | Yes, Apache 2.0. |
+| 9. A working name? | Still open. The build uses "Markup". |
+
+Interface style: modern, clean, sharp, architectural, black and white, ink on paper. The ink is deep and rich; the interface is light as air.
 
 ## 15. Sources
 
@@ -496,3 +502,22 @@ Licenses (npm registry, checked 2026-12-21): perfect-freehand 1.2.3 MIT; paper 0
 - Chrome Local Network Access: https://developer.chrome.com/docs/modern-web-guidance/guides/security/local-network-access
 - Chrome 142 local network changes: https://workadventu.re/tech/chrome-142-local-scripts-fix/
 - MDN secure contexts: https://developer.mozilla.org/en-US/docs/Web/Security/Secure_contexts
+
+## 16. As built
+
+Where the first version departs from the proposals above, and why.
+
+| Proposal | Built | Reason |
+|---|---|---|
+| paper.js for simplifying and hit-testing (4.2, 11) | Small functions in `src/ink` | paper.js drops pressure and time when it simplifies, and hit-testing a polyline is a few lines. One less idea of geometry to keep in step (R5). |
+| Frames sit where the view meets the model (5.2) | Frames hang about a quarter of the way from their camera to the model | At the surface, a frame is as big as what the view saw, so it covered the building. |
+| Bases copied or linked (7) | Always copied | A folder or zip passed to a reviewer has to be complete. |
+| One transform per source, three-point calibration (9) | Each connector declares its axes and units; no manual calibration | "Send model" exports from the same scene the camera comes from, so the two already share an origin. |
+| Rhino plugin first (13, P3) | Blender add-on first | Answer 2. |
+
+Two additions support answers 4 and 6:
+
+- **Merging.** Opening a returned copy of the open project offers to merge it. Ids are unique across copies, and deletions are remembered so a merge doesn't revive them.
+- **A camera a program can use.** Every exported view carries its camera as numbers and matrices, and separate images of the view, the ink and both. `FORMAT.md` says how to turn a stroke into rays.
+
+Not verified yet: a round trip of the review PDF in Revu (R3), and the Unity and Unreal conventions in the connector protocol.
