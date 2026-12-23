@@ -1,0 +1,71 @@
+{
+  "authors": [
+    {
+      "color": "#c8102e",
+      "id": "author-ada",
+      "name": "Ada"
+    },
+    {
+      "color": "#0b6b4f",
+      "id": "author-ben",
+      "name": "Ben"
+    }
+  ],
+  "bases": [
+    {
+      "file": "bases/chair.glb",
+      "id": "model-chair",
+      "kind": "model",
+      "name": "Cantilever chair",
+      "up_axis": "Y"
+    }
+  ],
+  "canvases": [
+    "view-corner",
+    "view-side"
+  ],
+  "created": "2026-12-22T09:00:00.000Z",
+  "display": "arctic",
+  "id": "project-example-chair",
+  "layers": [
+    {
+      "created": "2026-12-22T09:00:00.000Z",
+      "group": null,
+      "id": "layer-fit",
+      "kind": "topic",
+      "name": "Comfort",
+      "visible": true
+    },
+    {
+      "created": "2026-12-22T09:00:00.000Z",
+      "group": "options",
+      "id": "layer-pads",
+      "kind": "option",
+      "name": "Option B, wide arms",
+      "visible": false
+    },
+    {
+      "created": "2026-12-22T09:00:00.000Z",
+      "group": "options",
+      "id": "layer-head",
+      "kind": "option",
+      "name": "Option A, headrest",
+      "visible": true
+    }
+  ],
+  "modified": "2026-12-22T09:00:00.000Z",
+  "name": "Cantilever chair",
+  "palette": [
+    "#000000",
+    "#c8102e",
+    "#0a3a82",
+    "#0b6b4f",
+    "#b8661b",
+    "#6b7078"
+  ],
+  "removed": [],
+  "schema": "markup/0.1",
+  "source": null,
+  "units": "m",
+  "up_axis": "Z"
+}

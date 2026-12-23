@@ -7,6 +7,13 @@ import type { Display, Pose, Sheet, Vec2, Vec3 } from "../core/model.ts";
 import { buildEdges, type Edges, type ModelMesh, sharpEnds } from "./mesh.ts";
 import * as glsl from "./shaders.ts";
 
+export interface Survey {
+  depth: Float32Array;
+  sun: Float32Array;
+  width: number;
+  height: number;
+}
+
 export interface Shot {
   pose: Pose;
   /** Canvas pixels. */
@@ -37,6 +44,10 @@ const shader = (vertexShader: string, fragmentShader: string, uniforms: Record<s
     ...more,
   });
 
+/** Lines without a size are always drawn in full. */
+const segments = (ends: Float32Array, size = new Float32Array(ends.length / 3).fill(Infinity)) =>
+  points(ends).setAttribute("size", new THREE.BufferAttribute(size.map((v) => Math.min(v, 1e9)), 1));
+
 const points = (p: Float32Array) => new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(p, 3));
 
 interface Placed {
@@ -65,12 +76,17 @@ export class Stage {
 
   private surface = shader(glsl.MESH_VERTEX, glsl.MESH_FRAGMENT, {
     mode: 0, eye: new THREE.Vector3(), forward: new THREE.Vector3(), parallel: false, light: new THREE.Vector3(),
-    weight: 1, key: KEY, shadow: null, shadowMatrix: new THREE.Matrix4(), offset: 0,
+    weight: 1, key: KEY, shadow: null, shadowMatrix: new THREE.Matrix4(), sunShadow: null, sunMatrix: new THREE.Matrix4(), offset: 0,
   }, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  /** The table under the models. It takes shade but hides nothing. */
+  private floor = new THREE.Mesh(
+    new THREE.CircleGeometry(1, 96),
+    shader(glsl.FLOOR_VERTEX, glsl.FLOOR_FRAGMENT, { center: new THREE.Vector3(), radius: 1 }, { depthWrite: false }),
+  );
   private caster = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false });
-  private edgeLine = shader(glsl.LINE_VERTEX, glsl.LINE_FRAGMENT, { gray: 0.12, alpha: 0.42 }, { transparent: true });
-  private curveLine = shader(glsl.LINE_VERTEX, glsl.LINE_FRAGMENT, { gray: 0.2, alpha: 0.75 }, { transparent: true });
-  private borderLine = shader(glsl.LINE_VERTEX, glsl.LINE_FRAGMENT, { gray: 0.55, alpha: 1 });
+  private edgeLine = shader(glsl.LINE_VERTEX, glsl.LINE_FRAGMENT, { gray: 0.05, alpha: 0.4, rows: 1 }, { transparent: true });
+  private curveLine = shader(glsl.LINE_VERTEX, glsl.LINE_FRAGMENT, { gray: 0.1, alpha: 0.75, rows: 1 }, { transparent: true });
+  private borderLine = shader(glsl.LINE_VERTEX, glsl.LINE_FRAGMENT, { gray: 0.72, alpha: 1, rows: 1 });
 
   private quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
   private adder = shader(glsl.SCREEN_VERTEX, glsl.ADD_FRAGMENT, { map: null }, {
@@ -83,6 +99,11 @@ export class Stage {
   private shadowMap = new THREE.WebGLRenderTarget(SHADOW, SHADOW, {
     depthTexture: new THREE.DepthTexture(SHADOW, SHADOW, THREE.FloatType), generateMipmaps: false,
   });
+  /** The sun's shadow, kept while the models stay the same, so a moving view has it too. */
+  private sunMap = new THREE.WebGLRenderTarget(SHADOW, SHADOW, {
+    depthTexture: new THREE.DepthTexture(SHADOW, SHADOW, THREE.FloatType), generateMipmaps: false,
+  });
+  private sunlit = false;
   private quick = target(4);
   private sample = target(0);
   private sum = target(0);
@@ -96,7 +117,11 @@ export class Stage {
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.gl.outputColorSpace = THREE.LinearSRGBColorSpace;
     this.gl.autoClear = false;
-    this.world.add(this.papers, this.solids);
+    // Both shade from the same light, so they share its settings.
+    Object.assign(this.floor.material.uniforms, { ...this.surface.uniforms, ...this.floor.material.uniforms });
+    this.floor.renderOrder = -1;
+    this.floor.frustumCulled = false;
+    this.world.add(this.floor, this.papers, this.solids);
     this.camera.matrixAutoUpdate = false;
     this.quad.frustumCulled = false;
   }
@@ -109,12 +134,16 @@ export class Stage {
     g.setIndex(new THREE.BufferAttribute(data.index, 1));
     const mesh = new THREE.Mesh(g, this.surface);
     const lines: THREE.LineSegments[] = [];
-    if (data.lines.length) lines.push(new THREE.LineSegments(points(data.lines), this.curveLine));
+    if (data.lines.length) lines.push(new THREE.LineSegments(segments(data.lines), this.curveLine));
     const edges = data.index.length ? buildEdges(data) : null;
-    if (edges) lines.push(new THREE.LineSegments(points(sharpEnds(edges)), this.edgeLine));
+    if (edges) {
+      const { ends, size } = sharpEnds(edges);
+      lines.push(new THREE.LineSegments(segments(ends, size), this.edgeLine));
+    }
     for (const o of [mesh, ...lines]) o.frustumCulled = false;
     this.solids.add(mesh, ...lines);
     this.models.set(id, { data, mesh, lines, edges });
+    this.sunlit = false;
     this.changed();
   }
 
@@ -126,6 +155,7 @@ export class Stage {
       this.solids.remove(o);
     }
     this.models.delete(id);
+    this.sunlit = false;
     this.changed();
   }
 
@@ -149,7 +179,7 @@ export class Stage {
       side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
     }));
     const ring = corners.flatMap((c, i) => [...c, ...corners[(i + 1) % 4]]);
-    const border = new THREE.LineSegments(points(Float32Array.from(ring)), this.borderLine);
+    const border = new THREE.LineSegments(segments(Float32Array.from(ring)), this.borderLine);
     mesh.frustumCulled = border.frustumCulled = false;
     this.papers.add(mesh, border);
     this.sheets.set(s.id, { mesh, border, key });
@@ -276,10 +306,31 @@ export class Stage {
     this.papers.visible = shot.sheets;
     this.solids.visible = shot.models;
     const sketch = shot.display === "sketch";
-    this.edgeLine.uniforms.alpha.value = sketch ? 0.7 : 0.42;
+    this.edgeLine.uniforms.alpha.value = sketch ? 0.7 : 0.4;
+    for (const m of [this.edgeLine, this.curveLine, this.borderLine]) m.uniforms.rows.value = h;
+    this.backdrop = glsl.light(sketch && this.models.size ? 1 : glsl.BOARD);
+    this.floor.visible = this.lit(shot) && shot.pose.position[2] > (this.bounds()?.min[2] ?? 0);
+    if (this.floor.visible) this.layFloor();
     this.aim(shot, 0, 0);
     this.surface.uniforms.mode.value = sketch ? 2 : 0;
     this.draw(this.world, this.quick);
+  }
+
+  private backdrop = glsl.light(glsl.BOARD);
+
+  /** Put the table under the models, and cast the sun's shadow if it is out of date. */
+  private layFloor() {
+    const { center, radius } = this.sphere(false);
+    this.floor.position.set(center[0], center[1], this.bounds()!.min[2]);
+    this.floor.scale.setScalar(radius * 2.1);
+    this.floor.material.uniforms.center.value.set(...center);
+    this.floor.material.uniforms.radius.value = radius;
+    if (this.sunlit) return;
+    this.sunlit = true;
+    const u = this.surface.uniforms;
+    u.sunShadow.value = null;
+    this.cast(KEY, 0, this.sunMap, u.sunMatrix.value);
+    u.sunShadow.value = this.sunMap.depthTexture;
   }
 
   /** Point the camera, nudged by a fraction of a pixel so averaged samples smooth the edges. */
@@ -303,7 +354,8 @@ export class Stage {
   private depthRange(pose: Pose): Vec2 {
     const { center, radius } = this.sphere(true);
     const middle = dot(sub(center, pose.position), axes(pose).forward);
-    const pad = radius * 1.05 + 1e-6;
+    // The table reaches past the models.
+    const pad = radius * (this.floor.visible ? 2.2 : 1.05) + 1e-6;
     if (pose.projection === "parallel") return [middle - pad, middle + pad];
     const far = Math.max(middle + pad, pad * 0.01);
     return [Math.max(middle - pad, far / 20000), far];
@@ -327,7 +379,7 @@ export class Stage {
 
   private draw(scene: THREE.Object3D, to: THREE.WebGLRenderTarget) {
     this.gl.setRenderTarget(to);
-    this.gl.setClearColor(new THREE.Color().setRGB(glsl.WHITE, glsl.WHITE, glsl.WHITE, THREE.LinearSRGBColorSpace), 1);
+    this.gl.setClearColor(new THREE.Color().setScalar(this.backdrop), 1);
     this.gl.clear();
     this.gl.render(scene, this.camera);
   }
@@ -336,6 +388,33 @@ export class Stage {
     this.quad.material = material;
     this.gl.setRenderTarget(to);
     this.gl.render(this.quad, this.camera);
+  }
+
+  /** What a light in the given direction sees. `roll` turns the map, so its grain averages out. */
+  private cast(light: THREE.Vector3, roll: number, map: THREE.WebGLRenderTarget, matrix: THREE.Matrix4) {
+    const { center, radius } = this.sphere(false);
+    const R = radius * 1.02;
+    const { sun } = this;
+    Object.assign(sun, { left: -R, right: R, top: R, bottom: -R, near: 0, far: 2 * R });
+    sun.updateProjectionMatrix();
+    sun.position.set(...center).addScaledVector(light, R);
+    sun.up.set(Math.cos(roll * 6.283), Math.sin(roll * 6.283), 0.01);
+    sun.lookAt(...center);
+    sun.updateMatrixWorld(true);
+    matrix.multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse);
+    this.surface.uniforms.offset.value = ((2 * R) / SHADOW) * 1.6;
+
+    const lines = [...this.models.values()].flatMap((m) => m.lines);
+    for (const l of lines) l.visible = false;
+    this.world.remove(this.solids);
+    const casting = new THREE.Scene();
+    casting.add(this.solids);
+    casting.overrideMaterial = this.caster;
+    this.gl.setRenderTarget(map);
+    this.gl.clear();
+    this.gl.render(casting, sun);
+    this.world.add(this.solids);
+    for (const l of lines) l.visible = true;
   }
 
   /** One more light direction. Three in four come from the whole sky, the rest from the key light. */
@@ -349,35 +428,11 @@ export class Stage {
     const light: THREE.Vector3 = u.light.value;
     const [turn, z] = [a * Math.PI * 2, b];
     if (fromSky) light.set(Math.cos(turn) * Math.sqrt(1 - z * z), Math.sin(turn) * Math.sqrt(1 - z * z), z);
-    else light.set(Math.cos(turn), Math.sin(turn), c - 0.5).multiplyScalar(0.14 * Math.sqrt(b)).add(KEY).normalize();
-    u.weight.value = fromSky ? (0.72 * 2) / 0.75 : 0.34 / 0.25;
+    else light.set(Math.cos(turn), Math.sin(turn), c - 0.5).multiplyScalar(0.075 * Math.sqrt(b)).add(KEY).normalize();
+    u.weight.value = fromSky ? (glsl.SKY * 2) / 0.75 : glsl.SUN / 0.25;
 
-    const { center, radius } = this.sphere(false);
-    const R = radius * 1.02;
-    const sun = this.sun;
-    Object.assign(sun, { left: -R, right: R, top: R, bottom: -R, near: 0, far: 2 * R });
-    sun.updateProjectionMatrix();
-    sun.position.set(...center).addScaledVector(light, R);
-    sun.up.set(Math.cos(c * 6.283), Math.sin(c * 6.283), 0.01);
-    sun.lookAt(...center);
-    sun.updateMatrixWorld(true);
-    u.shadowMatrix.value.multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse);
-    u.offset.value = ((2 * R) / SHADOW) * 1.6;
-
-    // Shadow first: what the light sees.
-    const lines = [...this.models.values()].flatMap((m) => m.lines);
-    for (const l of lines) l.visible = false;
     u.shadow.value = null;
-    this.solids.parent?.remove(this.solids);
-    const casting = new THREE.Scene();
-    casting.add(this.solids);
-    casting.overrideMaterial = this.caster;
-    this.gl.setRenderTarget(this.shadowMap);
-    this.gl.clear();
-    this.gl.render(casting, sun);
-    this.world.add(this.solids);
-    for (const l of lines) l.visible = true;
-
+    this.cast(light, c, this.shadowMap, u.shadowMatrix.value);
     u.shadow.value = this.shadowMap.depthTexture;
     u.mode.value = 1;
     this.aim(shot, r(0.7548776662) - 0.5, r(0.5698402910) - 0.5);
@@ -400,8 +455,11 @@ export class Stage {
     this.pass(this.shower, null);
   }
 
-  /** Distance to the nearest surface at every canvas pixel, row by row from the bottom. Infinity where there is none. */
-  depth(pose: Pose, size: Vec2): { data: Float32Array; width: number; height: number } {
+  /**
+   * What the sketch mode draws from, at every canvas pixel, row by row from the bottom:
+   * the distance to the nearest surface, infinite where there is none, and whether the sun reaches it.
+   */
+  survey(pose: Pose, size: Vec2): Survey {
     const k = Math.min(1, 2048 / Math.max(...size));
     const [width, height] = [Math.round(size[0] * k), Math.round(size[1] * k)];
     const rt = new THREE.WebGLRenderTarget(width, height, { type: THREE.FloatType, generateMipmaps: false });
@@ -409,6 +467,8 @@ export class Stage {
     for (const l of lines) l.visible = false;
     const { visible } = this.papers;
     this.papers.visible = false;
+    this.layFloor();
+    this.floor.visible = pose.position[2] > this.floor.position.z;
     this.solids.visible = true;
     this.aim({ pose, size, output: [width, height], zoom: { scale: k, x: 0, y: 0 }, display: "sketch", models: true, sheets: false }, 0, 0);
     this.surface.uniforms.mode.value = 3;
@@ -421,9 +481,13 @@ export class Stage {
     const rgba = new Float32Array(width * height * 4);
     this.gl.readRenderTargetPixels(rt, 0, 0, width, height, rgba);
     rt.dispose();
-    const data = new Float32Array(width * height);
-    for (let i = 0; i < data.length; i++) data[i] = rgba[i * 4 + 3] ? rgba[i * 4] : Infinity;
-    return { data, width, height };
+    const [depth, sun] = [new Float32Array(width * height), new Float32Array(width * height)];
+    for (let i = 0; i < depth.length; i++) {
+      const [far, lit, , hit] = rgba.subarray(i * 4, i * 4 + 4);
+      depth[i] = hit && far < 1e19 ? far : Infinity;
+      sun[i] = hit ? lit : 1;
+    }
+    return { depth, sun, width, height };
   }
 }
 

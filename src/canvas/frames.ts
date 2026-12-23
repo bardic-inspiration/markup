@@ -101,20 +101,30 @@ function trace(ctx: CanvasRenderingContext2D, points: Vec2[]) {
   ctx.closePath();
 }
 
-const RING = 9;
+/** The film the ink lies on: clear, with a breath of white so the ink reads over the model. */
+export function drawFilm(ctx: CanvasRenderingContext2D, f: Frame, active: boolean) {
+  const k = active ? 1 : f.strength;
+  trace(ctx, f.outline);
+  ctx.fillStyle = `rgba(255, 255, 255, ${0.3 * k + (active ? 0.25 : 0)})`;
+  ctx.fill();
+  ctx.fillStyle = `rgba(${BLUE}, ${0.035 * k})`;
+  ctx.fill();
+}
+
+/** The marker's radius. Small frames get a smaller one, so it doesn't hide what they show. */
+const ringOf = (f: Frame, active: boolean) => (active ? 9 : Math.min(9, Math.max(4.5, Math.sqrt(f.area) / 13)));
 
 export function drawFrame(ctx: CanvasRenderingContext2D, f: Frame, active: boolean) {
   const k = active ? 1 : f.strength;
   if (k <= 0.01) return;
   trace(ctx, f.outline);
-  ctx.fillStyle = `rgba(${BLUE}, ${0.045 * k + (active ? 0.02 : 0)})`;
-  ctx.fill();
-  ctx.lineWidth = active ? 2.25 : 1.5;
+  ctx.lineWidth = active ? 2.25 : 1.25;
   ctx.strokeStyle = `rgba(${BLUE}, ${k})`;
   ctx.stroke();
 
   // The view tag from a plan drawing: a ring, and a solid point on the side it looks toward.
   const [x, y] = f.center;
+  const ring = ringOf(f, active);
   ctx.save();
   ctx.globalAlpha = k;
   ctx.fillStyle = `rgb(${BLUE})`;
@@ -122,17 +132,17 @@ export function drawFrame(ctx: CanvasRenderingContext2D, f: Frame, active: boole
     const l = Math.min(1, Math.hypot(...f.heading));
     if (l > 0.12) {
       const a = Math.atan2(f.heading[1], f.heading[0]);
-      const tip = RING + 3 + 7 * l;
-      const spread = Math.acos(RING / tip);
+      const tip = ring * (1.33 + 0.78 * l);
+      const spread = Math.acos(ring / tip);
       ctx.beginPath();
       ctx.moveTo(x + Math.cos(a) * tip, y + Math.sin(a) * tip);
-      ctx.arc(x, y, RING, a + spread, a - spread, true);
+      ctx.arc(x, y, ring, a + spread, a - spread, true);
       ctx.closePath();
       ctx.fill();
     }
   }
   ctx.beginPath();
-  ctx.arc(x, y, RING, 0, Math.PI * 2);
+  ctx.arc(x, y, ring, 0, Math.PI * 2);
   ctx.fillStyle = "#fff";
   ctx.fill();
   ctx.lineWidth = 1.5;
@@ -140,10 +150,10 @@ export function drawFrame(ctx: CanvasRenderingContext2D, f: Frame, active: boole
   if (f.plan) {
     // Plan view: the crosshair of a survey point.
     ctx.beginPath();
-    ctx.moveTo(x - RING, y);
-    ctx.lineTo(x + RING, y);
-    ctx.moveTo(x, y - RING);
-    ctx.lineTo(x, y + RING);
+    ctx.moveTo(x - ring, y);
+    ctx.lineTo(x + ring, y);
+    ctx.moveTo(x, y - ring);
+    ctx.lineTo(x, y + ring);
     ctx.lineWidth = 1;
     ctx.stroke();
   }

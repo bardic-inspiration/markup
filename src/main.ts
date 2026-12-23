@@ -1,7 +1,4 @@
-import "@fontsource/zen-kaku-gothic-new/latin-300.css";
-import "@fontsource/zen-kaku-gothic-new/latin-400.css";
-import "@fontsource/zen-kaku-gothic-new/latin-500.css";
-import "@fontsource/zen-kaku-gothic-new/latin-ext-400.css";
+import "@fontsource-variable/host-grotesk";
 import "./ui/style.css";
 
 import { isTauri } from "@tauri-apps/api/core";

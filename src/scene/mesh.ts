@@ -22,6 +22,8 @@ export interface Edges {
   normals: Float32Array;
   /** 1 for creases and open edges, which show from anywhere. 0 shows only in silhouette. */
   sharp: Uint8Array;
+  /** How wide the wider of the two faces is, measured from the edge. */
+  size: Float32Array;
   count: number;
 }
 
@@ -82,6 +84,7 @@ export function buildEdges(m: ModelMesh): Edges {
   const normals = new Float32Array(max * 6);
   const seen = new Uint8Array(max);
   const broken = new Uint8Array(max);
+  const size = new Float32Array(max);
   let count = 0;
 
   for (let t = 0; t < index.length; t += 3) {
@@ -99,6 +102,8 @@ export function buildEdges(m: ModelMesh): Edges {
       if (a === b) continue;
       const id = map.claim(Math.min(a, b) * n + Math.max(a, b), count);
       const o = id * 6;
+      const [i, j] = [v[e], v[(e + 1) % 3]];
+      size[id] = Math.max(size[id], l / (Math.hypot(p[i] - p[j], p[i + 1] - p[j + 1], p[i + 2] - p[j + 2]) || 1));
       if (id === count) {
         joints[id * 2] = a;
         joints[id * 2 + 1] = b;
@@ -123,16 +128,19 @@ export function buildEdges(m: ModelMesh): Edges {
     const d = normals[o] * normals[o + 3] + normals[o + 1] * normals[o + 4] + normals[o + 2] * normals[o + 5];
     sharp[i] = seen[i] === 1 || broken[i] || d < CREASE ? 1 : 0;
   }
-  return { ends, joints: joints.slice(0, count * 2), normals: normals.slice(0, count * 6), sharp, count };
+  return { ends, joints: joints.slice(0, count * 2), normals: normals.slice(0, count * 6), sharp, size: size.slice(0, count), count };
 }
 
-/** Only the edges that show from everywhere, for quick line drawing. */
-export function sharpEnds(e: Edges): Float32Array {
+/** Only the edges that show from everywhere, for quick line drawing: both ends, and a size for each end. */
+export function sharpEnds(e: Edges): { ends: Float32Array<ArrayBuffer>; size: Float32Array<ArrayBuffer> } {
   let n = 0;
   for (let i = 0; i < e.count; i++) n += e.sharp[i];
-  const out = new Float32Array(n * 6);
+  const [ends, size] = [new Float32Array(n * 6), new Float32Array(n * 2)];
   for (let i = 0, o = 0; i < e.count; i++) {
-    if (e.sharp[i]) out.set(e.ends.subarray(i * 6, i * 6 + 6), 6 * o++);
+    if (!e.sharp[i]) continue;
+    ends.set(e.ends.subarray(i * 6, i * 6 + 6), 6 * o);
+    size.fill(e.size[i], 2 * o, 2 * o + 2);
+    o++;
   }
-  return out;
+  return { ends, size };
 }

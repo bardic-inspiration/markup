@@ -9,6 +9,7 @@ import {
   asPerspective,
   between,
   distance,
+  fillWith,
   fitAspect,
   isClose,
   mul,
@@ -72,7 +73,7 @@ const OFFER_MS = 6000;
 const STANDOFF = 0.28;
 const BLANK: Vec2 = [1600, 1000];
 /** Room around a sheet for the interface. */
-const MARGIN = { x: 56, top: 64, bottom: 132 };
+const MARGIN = { x: 72, top: 76, bottom: 96 };
 
 const explain = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -124,7 +125,7 @@ export class App {
   private stillTimer = 0;
   private flight = 0;
   private depths = new Map<string, { key: string; depth: number }>();
-  private lines: { key: string; outline: Path2D; crease: Path2D } | null = null;
+  private lines: { key: string; lines: Path2D; hatch: Path2D } | null = null;
 
   constructor(shell: Shell, stage: Stage, config: Config) {
     this.shell = shell;
@@ -250,8 +251,8 @@ export class App {
     if (this.mode === "camera" && this.hasModels) this.findHidden();
     if (this.sketching && !this.sketchLines()) {
       const [pose, size] = this.view();
-      const l = sketchView(this.stage.edges(), this.stage.curves(), pose, size, this.stage.depth(pose, size));
-      this.lines = { key: this.viewKey(), outline: new Path2D(l.outline), crease: new Path2D(l.crease) };
+      const l = sketchView(this.stage.edges(), this.stage.curves(), pose, size, this.stage.survey(pose, size));
+      this.lines = { key: this.viewKey(), lines: new Path2D(l.lines), hatch: new Path2D(l.hatch) };
       this.repaint();
     }
     const [s, c] = [this.sheet, this.canvas];
@@ -311,14 +312,21 @@ export class App {
     return { scale, x: (w - c.size[0] * scale) / 2, y: m.top + (h - m.top - m.bottom - c.size[1] * scale) / 2 };
   }
 
+  /** A standard view of everything: the models, or the sheets if there are none. */
+  private overall(from: Pose, which: Standard): Pose {
+    const { center, radius } = this.stage.sphere(!this.hasModels);
+    const view = standardView(from, which, center, radius);
+    const box = this.stage.bounds();
+    return box ? fillWith(view, box.min, box.max) : view;
+  }
+
   fit() {
     const c = this.canvas;
     if (c) {
       this.zoom = this.fitZoom(c);
       this.camera = throughWindow(c.pose, c.size, this.zoom, this.window);
     } else {
-      const { center, radius } = this.stage.sphere(!this.hasModels);
-      this.fly(standardView(this.camera, this.hasModels ? "corner" : "top", center, radius));
+      this.fly(this.overall(this.camera, this.hasModels ? "corner" : "top"));
     }
     this.moved();
   }
@@ -386,9 +394,8 @@ export class App {
   }
 
   standard(which: Standard) {
-    const { center, radius } = this.stage.sphere(!this.hasModels);
     if (this.link) this.link.follow = false;
-    this.fly(standardView(this.camera, which, center, radius * 1.1));
+    this.fly(this.overall(this.camera, which));
     this.refresh();
   }
 
@@ -623,9 +630,7 @@ export class App {
       this.camera = throughWindow(first.pose, first.size, this.zoom, this.window);
     } else {
       this.mode = "camera";
-      this.camera = { ...fallbackCamera(), aspect: this.window[0] / this.window[1] };
-      const { center, radius } = this.stage.sphere(true);
-      this.camera = standardView(this.camera, "corner", center, radius);
+      this.camera = this.overall({ ...fallbackCamera(), aspect: this.window[0] / this.window[1] }, "corner");
     }
     this.syncContents();
     this.moved();
@@ -670,6 +675,15 @@ export class App {
         else await this.addBase(item.file);
       });
     }
+  }
+
+  /** One of the projects that come with the app. It has no path, so saving asks where to. */
+  async openExample(name: string) {
+    await this.during(async () => {
+      const found = await fetch(`examples/${name}.markup.zip`);
+      if (!found.ok) throw new Error("This example is missing. Reinstalling Markup brings it back.");
+      await this.openProject(await readZip(new Uint8Array(await found.arrayBuffer())), null);
+    });
   }
 
   private async openProject(bundle: Bundle, path: string | null) {
@@ -767,8 +781,7 @@ export class App {
     if (replaces) return;
     this.mode = "camera";
     this.attached = null;
-    const { center, radius } = this.stage.sphere(false);
-    this.camera = standardView({ ...fallbackCamera(), aspect: this.window[0] / this.window[1] }, "corner", center, radius);
+    this.camera = this.overall({ ...fallbackCamera(), aspect: this.window[0] / this.window[1] }, "corner");
     this.syncContents();
     this.moved();
     this.refresh();
@@ -916,7 +929,7 @@ export class App {
 }
 
 function fallbackCamera(): Pose {
-  return { projection: "perspective", position: [8, -10, 6], target: [0, 0, 0], up: [0, 0, 1], fov_deg: 45, aspect: 1.6, shift: [0, 0] };
+  return { projection: "perspective", position: [8, -10, 6], target: [0, 0, 0], up: [0, 0, 1], fov_deg: 32, aspect: 1.6, shift: [0, 0] };
 }
 
 /** Pictures of a project that isn't on screen, drawn on a stage of its own. */

@@ -1,0 +1,72 @@
+{
+  "authors": [
+    {
+      "color": "#c8102e",
+      "id": "author-ada",
+      "name": "Ada"
+    },
+    {
+      "color": "#0b6b4f",
+      "id": "author-ben",
+      "name": "Ben"
+    }
+  ],
+  "bases": [
+    {
+      "file": "bases/library.glb",
+      "id": "model-library",
+      "kind": "model",
+      "name": "Courtyard library",
+      "up_axis": "Y"
+    }
+  ],
+  "canvases": [
+    "view-approach",
+    "view-court",
+    "view-plan"
+  ],
+  "created": "2026-12-22T09:00:00.000Z",
+  "display": "arctic",
+  "id": "project-example-library",
+  "layers": [
+    {
+      "created": "2026-12-22T09:00:00.000Z",
+      "group": null,
+      "id": "layer-people",
+      "kind": "topic",
+      "name": "People",
+      "visible": true
+    },
+    {
+      "created": "2026-12-22T09:00:00.000Z",
+      "group": null,
+      "id": "layer-landscape",
+      "kind": "topic",
+      "name": "Landscape",
+      "visible": true
+    },
+    {
+      "created": "2026-12-22T09:00:00.000Z",
+      "group": null,
+      "id": "layer-building",
+      "kind": "topic",
+      "name": "Building",
+      "visible": true
+    }
+  ],
+  "modified": "2026-12-22T09:00:00.000Z",
+  "name": "Courtyard library",
+  "palette": [
+    "#000000",
+    "#c8102e",
+    "#0a3a82",
+    "#0b6b4f",
+    "#b8661b",
+    "#6b7078"
+  ],
+  "removed": [],
+  "schema": "markup/0.1",
+  "source": null,
+  "units": "m",
+  "up_axis": "Z"
+}

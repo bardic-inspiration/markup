@@ -268,6 +268,39 @@ export function standardView(p: Pose, which: Standard, center: Vec3, radius: num
 }
 
 /**
+ * Moves a view along its own direction until a box fills it, edge to edge but for a margin.
+ * `margin` is the part of the picture left free: left and right together, above, below.
+ */
+export function fillWith(p: Pose, min: Vec3, max: Vec3, margin = { x: 0.14, top: 0.1, bottom: 0.14 }): Pose {
+  const { right, up, forward } = axes(p);
+  const h = halfHeight(p);
+  const persp = p.projection === "perspective";
+  const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i): Vec3 => [i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]]);
+  const center = mul(add(min, max), 0.5);
+  const seen = corners.map((c) => sub(c, center)).map((c) => ({ x: dot(c, right), y: dot(c, up), z: dot(c, forward) }));
+  // Slopes of the four sides of the free part of the picture. In a parallel view they are its half sizes.
+  const [u, lo, hi] = [1 - margin.x, 1 - 2 * margin.bottom, 1 - 2 * margin.top];
+  if (!persp) {
+    const [x0, x1] = [Math.min(...seen.map((c) => c.x)), Math.max(...seen.map((c) => c.x))];
+    const [y0, y1] = [Math.min(...seen.map((c) => c.y)), Math.max(...seen.map((c) => c.y))];
+    const half = Math.max((x1 - x0) / 2 / (u * p.aspect), (y1 - y0) / (lo + hi), 1e-6);
+    const target = add(center, add(mul(right, (x0 + x1) / 2), mul(up, y1 - half * hi)));
+    return { ...p, target, position: sub(target, mul(forward, distance(p))), height: 2 * half };
+  }
+  // Each side of the picture is a plane through the eye. Push all four out to touch the box, and see where they meet.
+  const [kx, ku, kd] = [h * p.aspect * u, h * hi, h * lo];
+  const far = (f: (c: { x: number; y: number; z: number }) => number) => Math.max(...seen.map(f));
+  const [r, l] = [far((c) => c.x / kx - c.z), far((c) => -c.x / kx - c.z)];
+  const [t, b] = [far((c) => c.y / ku - c.z), far((c) => -c.y / kd - c.z)];
+  const dx = (r + l) / 2;
+  const dy = (t * ku + b * kd) / (ku + kd);
+  const back = Math.max(dx, dy, 1e-6);
+  const slide = add(mul(right, ((r - l) / 2) * kx), mul(up, ((t - back) * ku + (back - b) * kd) / 2));
+  const target = add(center, slide);
+  return { ...p, target, position: sub(target, mul(forward, back)) };
+}
+
+/**
  * Whether two views are so close that a new canvas was probably meant for the old one.
  * Thresholds are the brief's open question; tune them here.
  */
