@@ -5,19 +5,25 @@ import type { Standard } from "../core/camera.ts";
 import * as edit from "../core/edit.ts";
 import { type Layer, type LayerKind, LINETYPES, type Model, newId, STATUSES, type Status, type Vec2 } from "../core/model.ts";
 import { outlines, pathData } from "../ink/outline.ts";
-import { h, ICONS, svg } from "./dom.ts";
+import { h, ICONS, MARK, svg } from "./dom.ts";
 import { exportDialog, openDialog, preferences, shortcuts } from "./dialogs.ts";
+
+/** Projects that come with the app. Their files are packed by vite.config.ts. */
+const EXAMPLES = [
+  { file: "library", name: "Courtyard library", about: "A building on its site" },
+  { file: "chair", name: "Cantilever chair", about: "Bent steel tube and leather" },
+];
 
 type Panel = "menu" | "pen" | "layers" | "erase" | "guides" | "look";
 
 const STATUS: Record<Status, string> = { open: "Open", accepted: "Accepted", rejected: "Rejected", done: "Done" };
 const LOOK: [Standard, string][] = [
-  ["top", "Top"], ["front", "Front"], ["right", "Right"], ["back", "Back"], ["left", "Left"], ["corner", "Corner"],
+  ["top", "Top"], ["back", "Back"], ["left", "Left"], ["right", "Right"], ["front", "Front"], ["corner", "Corner"],
 ];
 
 /** A wave drawn by the ink engine, so the chip shows the real pen. */
 function sample(app: App, w: number, height: number): SVGSVGElement {
-  const n = 24;
+  const n = 40;
   const width = Math.min(app.pen.width, height * 0.5);
   const points = Array.from({ length: n }, (_, i) => {
     const t = i / (n - 1);
@@ -31,9 +37,11 @@ export class Ui implements Prompts {
   private app: App;
   private root: HTMLElement;
   private panel: Panel | null = null;
+  /** The panel has only just opened, so it may move into place. */
+  private opening = false;
   private top = h("header", { className: "top" });
   private bottom = h("footer", { className: "bottom" });
-  private hint = h("p", { className: "hint" }, "Draw here, or drop in an image, PDF or 3D model.");
+  private start = h("section", { className: "start", "aria-label": "Start" });
   private toast = h("p", { className: "toast", role: "status" });
   private progress = h("div", { className: "progress", role: "progressbar", "aria-label": "Working" });
   private toastTimer = 0;
@@ -49,7 +57,8 @@ export class Ui implements Prompts {
         this.render();
       });
     };
-    root.append(this.hint, this.top, this.bottom, this.toast, this.progress);
+    this.start.append(...this.renderStart());
+    root.append(this.start, this.top, this.bottom, this.toast, this.progress);
     addEventListener("pointerdown", (e) => {
       if (this.panel && !(e.target as Element).closest(".panel, [data-panel]")) this.open(null);
     }, true);
@@ -77,7 +86,9 @@ export class Ui implements Prompts {
 
   open(panel: Panel | null) {
     this.panel = this.panel === panel ? null : panel;
+    this.opening = true;
     this.render();
+    this.opening = false;
     if (this.panel) this.root.querySelector<HTMLElement>(".panel :is(button, input, select)")?.focus({ preventScroll: true });
   }
   get isOpen() {
@@ -90,6 +101,20 @@ export class Ui implements Prompts {
   };
 
   /* Drawing it all */
+
+  /** What a blank sheet says until someone draws on it. */
+  private renderStart() {
+    return [
+      h("h1", {}, "Draw here, or drop in an image, a PDF or a 3D model."),
+      h("div", {},
+        h("p", {}, "Or open an example"),
+        h("div", { className: "tries" }, EXAMPLES.map((e) =>
+          h("button", { className: "try", onclick: () => void this.app.openExample(e.file) },
+            h("img", { src: `examples/${e.file}.png`, alt: "", draggable: false }),
+            h("b", {}, e.name), h("span", {}, e.about)))),
+      ),
+    ];
+  }
 
   private render() {
     // Leave a field alone while someone is typing or dragging in it.
@@ -104,7 +129,12 @@ export class Ui implements Prompts {
     this.progress.classList.toggle("on", this.app.busy > 0);
     const c = this.app.canvas;
     const blank = this.app.sheet?.kind === "blank" && this.app.project.canvases.length === 1 && !c?.strokes.length;
-    this.hint.classList.toggle("on", blank && this.app.mode === "draw");
+    this.start.hidden = !(blank && this.app.mode === "draw");
+    if (c && blank) {
+      const { scale, x, y } = this.app.zoom;
+      const [w, tall] = [c.size[0] * scale, c.size[1] * scale];
+      Object.assign(this.start.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${tall}px` });
+    }
 
     if (key) {
       const again = this.root.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`);
@@ -127,15 +157,17 @@ export class Ui implements Prompts {
         className: "chip", title: label, "aria-label": label, "aria-expanded": String(on), "data-panel": panel, "data-key": `chip-${panel}`,
         onclick: () => this.open(panel),
       }, content),
-      on && h("div", { className: "panel", role: "group", "aria-label": label }, body()),
+      on && h("div", { className: this.panelClass(), role: "group", "aria-label": label }, body()),
     );
   }
+
+  private panelClass = () => `panel${this.opening ? " in" : ""}`;
 
   private renderTop() {
     const { app } = this;
     return [
-      this.chip("menu", "Project menu", h("span", { className: "project" }, app.project.name, app.unsaved && h("i", { title: "Unsaved changes" })), () => this.menu(), "menu"),
-      h("button", { className: "chip", onclick: this.exportDialog, title: "Export (Ctrl+E)" }, "Export"),
+      this.chip("menu", "Project menu", h("span", { className: "project" }, svg(MARK, 40), h("span", { className: "cut" }, app.project.name), app.unsaved && h("i", { title: "Unsaved changes" })), () => this.menu(), "menu card"),
+      h("button", { className: "chip card", onclick: this.exportDialog, title: "Export (Ctrl+E)" }, "Export"),
     ];
   }
 
@@ -186,10 +218,10 @@ export class Ui implements Prompts {
     return [
       h("div", { className: "side left" }, app.link && this.hostChip()),
       h("div", { className: "middle" },
-        offer && h("button", { className: "offer", onclick: () => app.takeOffer() }, `Add to ${offer.name} instead`),
+        offer && h("button", { className: "offer card", onclick: () => app.takeOffer() }, `Add to ${offer.name} instead`),
         app.selection.size > 0 && draw && this.selectionBar(),
         h("div", { className: "bar", role: "toolbar", "aria-label": "Tools" },
-          h("div", { className: "pair" },
+          h("div", { className: "card" },
             h("button", { className: "mode", "aria-pressed": String(draw), title: "Draw mode (Tab)", onclick: () => app.draw() },
               draw ? "Draw" : app.canvas ? `Draw on ${app.canvas.name}` : "Draw new view"),
             h("button", { className: "mode", "aria-pressed": String(!draw), title: "Camera mode (Tab)", onclick: () => app.lookAround() }, "Camera"),
@@ -205,7 +237,7 @@ export class Ui implements Prompts {
     const { link } = this.app;
     if (!link) return null;
     return h("button", {
-      className: "host", "aria-pressed": String(link.follow),
+      className: "host card", "aria-pressed": String(link.follow),
       title: link.follow ? "Stop following the host's camera" : "Follow the host's camera again",
       onclick: () => this.app.setFollow(!link.follow),
     }, link.follow ? `Following ${link.source}` : `Follow ${link.source}`);
@@ -219,29 +251,27 @@ export class Ui implements Prompts {
       app.repaint();
       app.refresh();
     };
-    const guides = this.button("Perspective guides (G)", ICONS.guides, app.guides, () => this.toggleGuides());
-    return [
+    const guides = this.button("Perspective guides (G)", ICONS.guides, app.guides, () => this.toggleGuides(), { className: "tool toggle" });
+    return [h("div", { className: "card" },
       this.chip("layers", "Layers", h("span", { className: "cut" }, app.activeLayer.name), () => this.layers()),
-      this.chip("pen", "Pen", sample(app, 56, 26), () => this.penPanel(), app.tool === "pen" ? "on" : ""),
-      h("div", { className: "tools" },
-        h("div", { className: "holder" },
-          this.button("Erase (E)", ICONS.erase, app.tool === "erase", () => {
-            pick("erase")();
-            this.panel = app.tool === "erase" ? "erase" : null;
-          }, { "data-panel": "erase" }),
-          this.panel === "erase" && h("div", { className: "panel", role: "group", "aria-label": "Erase" }, this.erasePanel()),
-        ),
-        this.button("Straightedge (L, or hold Shift)", ICONS.ruler, app.ruler, () => {
-          app.ruler = !app.ruler;
-          app.tool = "pen";
-          app.refresh();
-        }),
-        this.button("Select (S)", ICONS.select, app.tool === "select", pick("select")),
-        app.guides && app.canvas?.base
-          ? h("div", { className: "holder" }, guides, h("div", { className: "panel slim" }, this.guidesPanel()))
-          : guides,
+      this.chip("pen", "Pen", sample(app, 60, 26), () => this.penPanel(), app.tool === "pen" ? "" : "idle"),
+      h("div", { className: "holder" },
+        this.button("Erase (E)", ICONS.erase, app.tool === "erase", () => {
+          pick("erase")();
+          this.panel = app.tool === "erase" ? "erase" : null;
+        }, { "data-panel": "erase" }),
+        this.panel === "erase" && h("div", { className: this.panelClass(), role: "group", "aria-label": "Erase" }, this.erasePanel()),
       ),
-      h("div", { className: "tools" },
+      this.button("Select (S)", ICONS.select, app.tool === "select", pick("select")),
+      this.button("Straightedge (L, or hold Shift)", ICONS.ruler, app.ruler, () => {
+        app.ruler = !app.ruler;
+        app.tool = "pen";
+        app.refresh();
+      }, { className: "tool toggle" }),
+      app.guides && app.canvas?.base
+        ? h("div", { className: "holder" }, guides, h("div", { className: "panel slim" }, this.guidesPanel()))
+        : guides),
+      h("div", { className: "card" },
         this.button("Undo (Ctrl+Z)", ICONS.undo, false, app.undo, { disabled: !app.store.canUndo, "aria-pressed": undefined }),
         this.button("Redo (Ctrl+Y)", ICONS.redo, false, app.redo, { disabled: !app.store.canRedo, "aria-pressed": undefined }),
       ),
@@ -257,21 +287,21 @@ export class Ui implements Prompts {
   private cameraTools() {
     const { app } = this;
     const pair = <T extends string>(now: T, options: [T, string][], set: (v: T) => void) =>
-      h("div", { className: "pair" }, options.map(([v, label]) =>
-        h("button", { className: "mode", "aria-pressed": String(now === v), onclick: () => set(v) }, label)));
+      h("div", { className: "card" }, options.map(([v, label]) =>
+        h("button", { className: "mode option", "aria-pressed": String(now === v), onclick: () => set(v) }, label)));
     return [
       app.hasModels && pair(app.project.display, [["arctic", "Arctic"], ["sketch", "Sketch"]], (v) => app.setDisplay(v)),
       pair(app.lens, [["perspective", "Perspective"], ["parallel", "Parallel"]], (v) => app.setLens(v)),
-      this.chip("look", "Look from", "Look from", () =>
-        h("div", { className: "grid three" },
-          LOOK.map(([v, label]) => h("button", { className: "cell", onclick: () => { this.open(null); app.standard(v); } }, label)))),
+      h("div", { className: "card" }, this.chip("look", "Look from", "Look from", () =>
+        h("div", { className: "grid around" },
+          LOOK.map(([v, label]) => h("button", { className: "cell", style: `grid-area:${v}`, onclick: () => { this.open(null); app.standard(v); } }, label))))),
     ];
   }
 
   private selectionBar() {
     const { app } = this;
     const others = app.project.layers.filter((l) => l.id !== app.activeLayer.id);
-    return h("div", { className: "chosen" },
+    return h("div", { className: "chosen card" },
       others.length > 0 && h("select", {
         "aria-label": "Move the selection to a layer", "data-key": "relayer",
         onchange: (e: Event) => {
@@ -288,7 +318,10 @@ export class Ui implements Prompts {
   private penPanel() {
     const { app } = this;
     const custom = !app.project.palette.includes(app.pen.color);
+    const trial = sample(app, 280, 64);
+    trial.classList.add("trial");
     return h("div", { className: "stack pen" },
+      trial,
       h("div", { className: "swatches" },
         app.project.palette.map((c, i) =>
           h("button", {
@@ -302,7 +335,7 @@ export class Ui implements Prompts {
           })),
       ),
       h("label", { className: "weight" },
-        svg(`<path stroke="none" fill="${app.pen.color}" d="${wedge(208, 18)}"/>`, [208, 18]),
+        svg(`<path stroke="none" fill="${app.pen.color}" d="${wedge(232, 18)}"/>`, [232, 18]),
         h("input", {
           type: "range", min: 0, max: 100, step: 1, value: toSlider(app.pen.width), "aria-label": "Lineweight", "data-key": "weight",
           "aria-valuetext": `${app.pen.width} pixels`,
@@ -388,7 +421,7 @@ export class Ui implements Prompts {
     return h("div", { className: "stack layers" },
       [...app.project.layers].reverse().map((l) => this.layerRow(l)),
       h("hr"),
-      h("div", { className: "grid three" },
+      h("div", { className: "adds" }, "New layer",
         kinds.map(([kind, label, detail]) =>
           h("button", {
             className: "cell", title: detail,
@@ -405,7 +438,7 @@ export class Ui implements Prompts {
                 this.root.querySelector<HTMLInputElement>(".layers input[type=text]")?.select();
               }));
             },
-          }, `+ ${label}`))),
+          }, label))),
     );
   }
 
@@ -415,7 +448,7 @@ export class Ui implements Prompts {
     const eye = h("button", {
       className: `eye ${l.kind}`, "aria-pressed": String(l.visible), title: l.visible ? `Hide ${l.name}` : `Show ${l.name}`, "aria-label": `Show ${l.name}`,
       onclick: () => app.show((p) => edit.showLayer(p, l.id, !l.visible)),
-    });
+    }, l.kind !== "option" && svg(ICONS.eye, 18, 20));
     return h("div", { className: `layer${active ? " active" : ""}` },
       eye,
       active
@@ -456,20 +489,20 @@ export class Ui implements Prompts {
           app.edit((p, id) => edit.setCanvas(p, id, { [key]: v || (key === "caption" ? null : c.name) }));
         },
       });
-    return h("section", { className: "title", "aria-label": "This view" },
+    return h("section", { className: "title card", "aria-label": "This view" },
       field("name", "View name"),
       field("caption", "Add a caption"),
       !c.base && h("button", {
         className: "small remove", title: "Delete this view", "aria-label": "Delete this view", onclick: () => app.removeCurrent(),
       }, svg(ICONS.close, 14, 20)),
       h("div", { className: "cells" },
-        h("select", {
+        h("div", { className: "status" }, svg(ICONS[c.review.status], 16, 20), h("select", {
           "aria-label": "Review status", "data-key": "status",
           onchange: (e: Event) => {
             const status = (e.target as HTMLSelectElement).value as Status;
             app.edit((p, id) => edit.setCanvas(p, id, { review: { status, by: app.author.name || null, at: new Date().toISOString() } }));
           },
-        }, STATUSES.map((s) => h("option", { value: s, selected: s === c.review.status }, STATUS[s]))),
+        }, STATUSES.map((s) => h("option", { value: s, selected: s === c.review.status }, STATUS[s])))),
         h("div", { className: "turn" },
           h("button", { title: "Previous view (Page Up)", "aria-label": "Previous view", disabled: list.length < 2, onclick: () => app.step(-1) }, svg(ICONS.previous, 14, 20)),
           h("span", {}, `${list.findIndex((x) => x.id === c.id) + 1} of ${list.length}`),

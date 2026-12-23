@@ -7,6 +7,7 @@ import {
   between,
   distance,
   dolly,
+  fillWith,
   fitAspect,
   fromNdc,
   isClose,
@@ -24,7 +25,7 @@ import {
   viewMatrix,
   walk,
 } from "../src/core/camera.ts";
-import type { Pose, Vec3 } from "../src/core/model.ts";
+import type { Pose, Vec2, Vec3 } from "../src/core/model.ts";
 import { persp } from "./helpers.ts";
 
 const near = (a: number[], b: number[], digits = 6) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], digits));
@@ -154,4 +155,25 @@ it("straightens a shifted lens around the middle of the picture", () => {
   const r = ray(shifted, [0, 0]);
   near(project(p, add(r.origin, mul(r.direction, 5)))!, [0, 0]);
   expect(p.shift).toEqual([0, 0]);
+});
+
+describe("filling the window with a model", () => {
+  const [min, max]: [Vec3, Vec3] = [[-44, -34, -3], [44, 34, 12]];
+  const corners = [0, 1, 2, 3, 4, 5, 6, 7].map((i): Vec3 => [i & 1 ? max[0] : min[0], i & 2 ? max[1] : min[1], i & 4 ? max[2] : min[2]]);
+  const base = { position: [8, -10, 6] as Vec3, target: [0, 0, 0] as Vec3, up: [0, 0, 1] as Vec3, aspect: 1.6, shift: [0, 0] as Vec2 };
+  const margin = { x: 0.14, top: 0.1, bottom: 0.2 };
+
+  for (const start of [{ ...base, projection: "perspective", fov_deg: 32 }, { ...base, projection: "parallel", height: 10 }] as Pose[]) {
+    for (const which of ["corner", "top", "front", "left"] as const) {
+      it(`${start.projection} ${which}: everything shows, and two opposite sides touch`, () => {
+        const v = fillWith(standardView(start, which, [0, 0, 4], 50), min, max, margin);
+        const seen = corners.map((c) => project(v, c)!);
+        const [x0, x1] = [Math.min(...seen.map((p) => p[0])), Math.max(...seen.map((p) => p[0]))];
+        const [y0, y1] = [Math.min(...seen.map((p) => p[1])), Math.max(...seen.map((p) => p[1]))];
+        const room = [x0 + 0.86, 0.86 - x1, y0 + 0.6, 0.8 - y1];
+        for (const r of room) expect(r).toBeGreaterThan(-1e-6);
+        expect(Math.min(Math.max(room[0], room[1]), Math.max(room[2], room[3]))).toBeLessThan(1e-6);
+      });
+    }
+  }
 });

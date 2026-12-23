@@ -4,10 +4,13 @@ import type { App } from "../app.ts";
 import { distance, fromNdc, project } from "../core/camera.ts";
 import { guidesFor, horizon } from "../core/guides.ts";
 import { type Canvas, stacked, type Vec2 } from "../core/model.ts";
-import { GRAPHITE } from "../scene/raster.ts";
-import { drawFrame } from "./frames.ts";
+import { drawSketch } from "../scene/raster.ts";
+import { drawFilm, drawFrame } from "./frames.ts";
 import { drawStrokes, drawWarped, warp } from "./ink.ts";
 import { drawArms, drawRubber, type Press, selectionBox } from "./tools.ts";
+
+/** Strokes drawn on films in camera mode, before the rest wait for a hover. */
+const MOVING_INK = 900;
 
 export class View {
   private app: App;
@@ -76,9 +79,7 @@ export class View {
     const lines = this.app.sketchLines();
     if (!lines) return;
     if (zoomed) this.enter(this.ink);
-    this.ink.fillStyle = GRAPHITE;
-    this.ink.fill(lines.crease);
-    this.ink.fill(lines.outline);
+    drawSketch(this.ink, lines);
     this.leave(this.ink);
   }
 
@@ -88,6 +89,7 @@ export class View {
     const { sheet } = app;
     const [w, h] = c.size;
     if (sheet) {
+      this.paintPaper(w, h);
       this.enter(ink);
       app.sheetView.draw(ink, sheet);
       this.leave(ink);
@@ -112,6 +114,21 @@ export class View {
     if (app.mode === "draw") this.paintEdges(w, h, sheet !== null);
   }
 
+  /** The sheet's shadow on the table, falling the way the interface's do. */
+  private paintPaper(w: number, h: number) {
+    const { ink } = this;
+    const { scale, x, y } = this.app.zoom;
+    const k = devicePixelRatio;
+    ink.save();
+    ink.fillStyle = "#fff";
+    for (const [blur, dx, dy, dark] of [[3, 1, 1.5, 0.12], [44, 14, 24, 0.17]]) {
+      // Shadows ignore the transform, so they are given in device pixels.
+      Object.assign(ink, { shadowBlur: blur * k, shadowOffsetX: dx * k, shadowOffsetY: dy * k, shadowColor: `rgba(0,0,0,${dark})` });
+      ink.fillRect(x, y, w * scale, h * scale);
+    }
+    ink.restore();
+  }
+
   /** Off the canvas is dimmed; its corners get trim marks, as on a printed sheet. */
   private paintEdges(w: number, h: number, sheet: boolean) {
     const { app, ink } = this;
@@ -120,7 +137,8 @@ export class View {
     const [r, b] = [x + w * scale, y + h * scale];
     if (x <= 0.5 && y <= 0.5 && r >= W - 0.5 && b >= H - 0.5) return;
     if (!sheet) {
-      ink.fillStyle = "rgba(255,255,255,0.82)";
+      const tone = app.sketching ? 255 : 226;
+      ink.fillStyle = `rgba(${tone},${tone},${tone},0.86)`;
       ink.beginPath();
       ink.rect(0, 0, W, H);
       ink.rect(x, y, r - x, b - y);
@@ -129,7 +147,7 @@ export class View {
     const crisp = (v: number) => Math.round(v) + 0.5;
     const [l, t, rr, bb] = [crisp(x), crisp(y), crisp(r), crisp(b)];
     ink.lineWidth = 1;
-    ink.strokeStyle = "rgba(0,0,0,0.16)";
+    ink.strokeStyle = sheet ? "rgba(0,0,0,0.05)" : "rgba(0,0,0,0.16)";
     ink.strokeRect(l, t, rr - l, bb - t);
     ink.strokeStyle = "#000";
     ink.beginPath();
@@ -147,16 +165,28 @@ export class View {
 
   private paintFrames() {
     const { app, ink } = this;
-    const frames = app.frames();
-    for (const f of frames.sort((a, b) => b.area - a.area)) {
+    const frames = app.frames().filter((f) => f.canvas.id !== app.attached);
+    // Nearest last, so its ink lies over the others'.
+    frames.sort((a, b) => a.area - b.area);
+    // Each film carries its ink, as far as a moving view can afford. Standing in a view, only its own ink matters.
+    let left = app.attached ? 0 : MOVING_INK;
+    const inked = new Set(
+      [...frames].reverse().flatMap((f) => {
+        left -= f.canvas.strokes.length;
+        return (left >= 0 && f.area > 1200 && f.strength > 0.2) || f.canvas.id === app.hover ? [f] : [];
+      }),
+    );
+    for (const f of frames) {
       const on = f.canvas.id === app.hover;
-      if (f.canvas.id === app.attached) continue;
-      if (on) {
-        ink.save();
-        ink.globalAlpha = 0.9;
-        // Sheets in space already carry their ink.
-        if (!f.canvas.base) drawWarped(ink, stacked(app.project, f.canvas), warp(f.canvas.size, f.corners));
-        ink.restore();
+      // Sheets in space already carry their ink.
+      if (!f.canvas.base && (on || !app.attached)) {
+        drawFilm(ink, f, on);
+        if (inked.has(f)) {
+          ink.save();
+          ink.globalAlpha = on ? 1 : f.strength;
+          drawWarped(ink, stacked(app.project, f.canvas), warp(f.canvas.size, f.corners));
+          ink.restore();
+        }
       }
       drawFrame(ink, f, on);
       if (on) this.paintLabel(f.canvas.name, f.center);
@@ -165,14 +195,14 @@ export class View {
 
   private paintLabel(name: string, [x, y]: Vec2) {
     const { ink } = this;
-    ink.font = "400 13px 'Zen Kaku Gothic New', sans-serif";
+    ink.font = "500 13.5px 'Host Grotesk Variable', sans-serif";
     ink.textAlign = "center";
-    ink.lineWidth = 4;
-    ink.lineJoin = "round";
-    ink.strokeStyle = "#fff";
-    ink.strokeText(name, x, y + 32);
+    ink.textBaseline = "middle";
+    const wide = ink.measureText(name).width + 24;
     ink.fillStyle = "#000";
-    ink.fillText(name, x, y + 32);
+    ink.fillRect(x - wide / 2, y + 24, wide, 30);
+    ink.fillStyle = "#fff";
+    ink.fillText(name, x, y + 39.5);
   }
 
   /* The top layer */

@@ -7,8 +7,15 @@ import type { SheetPainter } from "./sheets.ts";
 import { sketchView } from "./sketch.ts";
 import type { Stage } from "./stage.ts";
 
-/** Graphite, for the sketch wireframe. Lighter than any markup. */
-export const GRAPHITE = "#55585c";
+/** Graphite, for the sketch wireframe. Softer than black markups, and softer still where it hatches. */
+const GRAPHITE = { lines: "#3a3c40", hatch: "#a4a6aa" };
+
+export function drawSketch(ctx: CanvasRenderingContext2D, s: { lines: Path2D; hatch: Path2D }) {
+  ctx.fillStyle = GRAPHITE.hatch;
+  ctx.fill(s.hatch);
+  ctx.fillStyle = GRAPHITE.lines;
+  ctx.fill(s.lines);
+}
 
 /** Output pixels per canvas pixel, before the size limit. */
 const EXPORT = 2;
@@ -51,9 +58,8 @@ export function makeRaster(project: Project, stage: Stage, painter: SheetPainter
     stage.finish({ ...shot, models: !sketch, sheets: !models }, (picture) => ctx.drawImage(picture, 0, 0));
     if (sketch) {
       ctx.scale(k, k);
-      const lines = sketchView(stage.edges(), stage.curves(), c.pose, c.size, stage.depth(c.pose, c.size));
-      ctx.fillStyle = GRAPHITE;
-      ctx.fill(new Path2D(lines.crease + lines.outline));
+      const { lines, hatch } = sketchView(stage.edges(), stage.curves(), c.pose, c.size, stage.survey(c.pose, c.size));
+      drawSketch(ctx, { lines: new Path2D(lines), hatch: new Path2D(hatch) });
     }
     return el;
   };

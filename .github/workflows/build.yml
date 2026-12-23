@@ -45,7 +45,7 @@ jobs:
           $markup = "$env:LOCALAPPDATA\Markup\markup.exe"
           & $markup version | Tee-Object -Variable version
           if ($version -notmatch "^markup \d") { throw "version printed: $version" }
-          & $markup export examples\courtyard.markup --format png,svg,pdf,review,dxf,json --out exports | Out-Host
+          & $markup export examples\library.markup --format png,svg,pdf,review,dxf,json --out exports | Out-Host
           if ($LASTEXITCODE -ne 0) { throw "export exited with $LASTEXITCODE" }
           & $markup export examples\missing.markup --format png --out nowhere | Out-Host
           if ($LASTEXITCODE -ne 1) { throw "a missing project should exit with 1, not $LASTEXITCODE" }

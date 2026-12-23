@@ -2,7 +2,11 @@
 
 Sketch over images, PDFs and 3D models, then hand the sketch on: as pictures and PDFs, as markups that review software can edit, or as structured data with the exact camera behind every line.
 
-![A perspective sketch over a massing model](docs/sketch.png)
+![Red markups over a model of a library: the reading room pushed out, the pier crossed out](docs/library.png)
+
+| Sketch mode | Camera mode |
+|---|---|
+| ![A tubular steel chair drawn in ink, its shade hatched](docs/chair.png) | ![The library on its contour model, with drawn views hanging in space](docs/site.png) |
 
 Markup is a Windows desktop app. It has no server, no account and no cloud services. The full intent is in the [design brief](docs/design-brief.md).
 
@@ -12,12 +16,12 @@ Download the latest `markup-windows` build from the [Actions tab](https://github
 
 ## Use
 
-Markup opens on a blank sheet. Draw, or drop in an image, PDF, model or project.
+Markup opens on a blank sheet. Draw, or drop in an image, PDF, model or project. Two examples are there to look around in: a library on its site and a chair.
 
 - **Draw and Camera** (Tab) are the two modes. In Camera you move around; Draw starts a new canvas from exactly there. Blue frames are canvases already in the scene: tap one to go back to it.
 - **The pen** has color, lineweight and linetype behind one button. Weights are screen pixels, so the line under your hand is the same at any zoom.
 - **Layers** run through the whole project. A *topic* shows with the others, an *option* is one of several alternatives, and a *round* is everything from one review.
-- **Arctic and Sketch** are two ways to see a model: soft white shading, or a wireframe drawn with the same ink as your lines.
+- **Arctic and Sketch** are two ways to see a model: a white card model in studio light, or a drawing in the same ink as your lines, with hatched shade.
 - **The title block** holds the view's name, an optional caption and its review status.
 
 Press `?` in the app for all shortcuts.
@@ -73,6 +77,7 @@ npm run app         # the desktop app, reloading as you edit
 npm run dev         # the same page in a browser, without files or connectors
 npm test
 npm run app:build   # the installer
+npm run examples    # rebuild the example projects
 ```
 
 | Folder | |
@@ -84,6 +89,9 @@ npm run app:build   # the installer
 | `src/ui`, `src/shell` | The interface; what differs between the desktop and a browser |
 | `src-tauri` | Files, command-line launch, the connector bridge |
 | `connectors` | The protocol and the Blender add-on |
+| `examples` | The example projects, and in `make` the code that models and marks them up |
+
+After `npm run examples`, open each project folder in the app and save it, which redraws the pictures of its views.
 
 `tests/fixtures.blender.py` regenerates the cameras that `tests/blender.test.ts` checks ours against.
 

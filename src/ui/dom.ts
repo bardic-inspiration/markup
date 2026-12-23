@@ -22,7 +22,7 @@ const flat = (c: Child[]): (Node | string)[] =>
 export function svg(markup: string, size: number | [number, number] = 20, box: number | [number, number] = size): SVGSVGElement {
   const t = document.createElement("template");
   const [[w, height], [bw, bh]] = [size, box].map((v) => (typeof v === "number" ? [v, v] : v));
-  t.innerHTML = `<svg width="${w}" height="${height}" viewBox="0 0 ${bw} ${bh}" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linejoin="miter" aria-hidden="true">${markup}</svg>`;
+  t.innerHTML = `<svg width="${w}" height="${height}" viewBox="0 0 ${bw} ${bh}" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="miter" aria-hidden="true">${markup}</svg>`;
   return t.content.firstChild as SVGSVGElement;
 }
 
@@ -34,7 +34,16 @@ export const ICONS = {
   guides: '<path d="M1.500 7h17M10 7 2 17M10 7l8 10M10 7v10"/>',
   undo: '<path d="M7 4 3.500 7.500 7 11M4 7.500h8a4.250 4.250 0 0 1 0 8.500H8"/>',
   redo: '<path d="M13 4l3.500 3.500L13 11M16 7.500H8a4.250 4.250 0 0 0 0 8.500h4"/>',
+  eye: '<path d="M1.500 10S4.500 4.750 10 4.750 18.500 10 18.500 10 15.500 15.250 10 15.250 1.500 10 1.500 10z"/><circle cx="10" cy="10" r="2.250" fill="currentColor"/>',
   close: '<path d="M5 5l10 10M15 5 5 15"/>',
   previous: '<path d="M12 4.500 6.500 10l5.500 5.500"/>',
   next: '<path d="M8 4.500 13.500 10 8 15.500"/>',
+  /** Review states, in the shapes people tick on paper. */
+  open: '<circle cx="10" cy="10" r="6"/>',
+  accepted: '<path d="M4 10.500 8.500 15 16.500 5"/>',
+  rejected: '<path d="M5 5l10 10M15 5 5 15"/>',
+  done: '<circle cx="10" cy="10" r="6" fill="currentColor"/>',
 };
+
+/** The app's mark: one stroke of the pen. */
+export const MARK = '<path stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" d="M10.500 21.500c2.200-6.400 5.200-8.800 8-5.200 3.300 4.300 5.600 10.600 8.600 7.400 1.400-1.500 2.400-4.300 3.200-7"/>';

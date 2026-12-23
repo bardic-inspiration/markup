@@ -1,4 +1,4 @@
-// Checks a folder of exports made from examples/courtyard.markup by the built app.
+// Checks a folder of exports made from examples/library.markup by the built app.
 //   node tests/check-exports.mjs <folder>
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -47,15 +47,15 @@ function tones(name) {
 }
 
 const view = tones("courtyard-approach.png");
-must(view.size.join() === "2880,1800", `view is ${view.size}`);
+must(view.size.join() === "3200,2000", `view is ${view.size}`);
 must(view.gray > 0.1, `the model is missing from the picture (${view.gray})`);
 must(view.red > 0.001, `the ink is missing from the picture (${view.red})`);
 const base = tones("images/courtyard-approach.base.png");
 must(base.gray > 0.1 && base.red === 0, "the base picture should have the model and no ink");
 
 const index = JSON.parse(read("markup.json"));
-must(index.schema === "markup/0.1" && index.views.length === 2 && index.markups.length === 3, "markup.json is incomplete");
+must(index.schema === "markup/0.1" && index.views.length === 3 && index.markups.length === 3, "markup.json is incomplete");
 for (const v of index.views) for (const f of [v.base_image, v.strokes, ...v.images.flatMap((i) => [i.image, i.ink])]) statSync(join(folder, f));
-for (const f of ["courtyard-review.pdf", "courtyard-review.review.pdf"]) must(read(f).toString("latin1", 0, 5) === "%PDF-", `${f} is not a PDF`);
+for (const f of ["courtyard-library.pdf", "courtyard-library.review.pdf"]) must(read(f).toString("latin1", 0, 5) === "%PDF-", `${f} is not a PDF`);
 must(read("site-plan.dxf").toString().trimEnd().endsWith("EOF"), "the DXF is cut off");
 console.log("Exports are complete.", { view, base });

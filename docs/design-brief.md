@@ -1,7 +1,7 @@
 # Design brief: sketch markup and collaboration tool
 
-**Version:** 1.1
-**Date:** 2026-12-22
+**Version:** 1.2
+**Date:** 2026-12-23
 **Status:** First version built. Section 14 records the answers to the open questions, and section 16 where the build departs from this brief's proposals.
 
 How to read this brief:
@@ -514,6 +514,17 @@ Where the first version departs from the proposals above, and why.
 | Bases copied or linked (7) | Always copied | A folder or zip passed to a reviewer has to be complete. |
 | One transform per source, three-point calibration (9) | Each connector declares its axes and units; no manual calibration | "Send model" exports from the same scene the camera comes from, so the two already share an origin. |
 | Rhino plugin first (13, P3) | Blender add-on first | Answer 2. |
+
+### Visual design
+
+The interface style in section 14 is carried by one idea: a studio table. The model stands on it, and the controls are pieces of white card lying around the model in the same light.
+
+- **Black means "here".** The mode you are in and the tool in your hand are solid black. Options that are on are gray. Nothing else is filled.
+- **No outlines on controls.** Sharp-cut card, one shadow direction, one typeface (Host Grotesk).
+- **Arctic mode** has a table that takes the model's shade, and a sun shadow that stays while the view moves. The table is a little darker than lit faces, so white models stand out. Edge lines fade where detail gets smaller than a few pixels.
+- **Sketch mode** follows drafting lineweights: heaviest where the form ends against space, then overlaps, then folds. Shade is hatched.
+- **Canvases in the scene** (5.2) are clear films that carry their ink, not only a frame. The blue outline and the marker are as decided.
+- **Examples** open from the blank sheet: a building for architects, a chair for product designers.
 
 Two additions support answers 4 and 6:
 
