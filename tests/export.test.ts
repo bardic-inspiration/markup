@@ -104,6 +104,23 @@ describe("pdf", () => {
     expect(decode(files.get("plan.fdf")).match(/\/Subtype \/Ink/g)).toHaveLength(3);
   });
 
+  it("tells the pieces of an erased stroke apart by the pause between them", async () => {
+    const b = await sample();
+    const [sheet] = b.project.canvases;
+    const inkAfterErasing = async (msPerPoint: number) => {
+      const line = stroke(b.project.layers[0].id, wave(100, 100));
+      line.points = line.points.map((v, i) => (i % 4 === 3 ? (v / 8) * msPerPoint : v));
+      const whole = edit.setCanvas(b.project, sheet.id, { strokes: [line] });
+      const project = edit.erase(whole, sheet.id, [line.points[60], line.points[61]], 12, false);
+      expect(project.canvases[0].strokes).toHaveLength(2);
+      const { files } = await exportProject({ ...b, project }, { formats: ["fdf"] }, raster);
+      return decode(files.get("plan.fdf")).match(/\/Subtype \/Ink/g)!.length;
+    };
+    // The rubbed-out part took a few points' time: well over the pause, then well under it.
+    expect(await inkAfterErasing(2000)).toBe(2);
+    expect(await inkAfterErasing(8)).toBe(1);
+  });
+
   it("marks up rotated originals", async () => {
     const b = await sample();
     const bases = b.project.bases.map((x) => ({ ...x, size: [360, 500] as [number, number] }));

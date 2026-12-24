@@ -18,14 +18,6 @@ The evidence is a spike: [its brief](https://github.com/bardic-inspiration/marku
 
 A decision marked `Why:` was the agent's call unless it names the owner, and can be reversed.
 
-### Point times after erasing
-
-*Built by [#6](https://github.com/bardic-inspiration/markup/issues/6).*
-
-A stroke's `time` is when its first point was drawn, and each point counts milliseconds from there. Rubbing out part of a stroke leaves pieces that keep both: each piece's `time` moves on by the offset of its own first point.
-
-`restart` in `src/core/edit.ts` zeroes the offsets and leaves `time` alone, so a later piece claims to have been drawn earlier than it was. [Drawings](#format-02) are told apart by these times, and so are the markups in a review PDF.
-
 ### Format 0.2
 
 *Built by [#7](https://github.com/bardic-inspiration/markup/issues/7).*
