@@ -3,7 +3,7 @@
  * There, a direction is an index into a point, and a length means the same in any unit.
  */
 
-import { add, axes, dot, fromNdc, length, mul, project, ray, sub, toNdc } from "../camera.ts";
+import { add, axes, dot, fromNdc, length, mix, mul, project, ray, sub, toNdc } from "../camera.ts";
 import type { Canvas, Pose, Vec2, Vec3 } from "../model.ts";
 
 export type Axis = 0 | 1 | 2;
@@ -106,8 +106,13 @@ export function frameOf(ends: Float32Array): Frame | null {
 /** Width every canvas is scaled to, so that a distance in pixels means the same on all of them. */
 export const WIDTH = 1600;
 
-/** A perspective canvas in the frame, `WIDTH` pixels wide. */
+/**
+ * A canvas in the frame, `WIDTH` pixels wide. In perspective every sight line starts at the eye. In a
+ * parallel view they start side by side and never meet, and a depth can be negative: such a view also
+ * shows what is behind its eye.
+ */
 export interface View {
+  parallel: boolean;
   /** Pixels here per pixel of the canvas. */
   zoom: number;
   /** Height here. */
@@ -117,10 +122,21 @@ export interface View {
   forward: Vec3;
   /** Pixel and depth of a point, or null when it is behind the eye. */
   see(v: Vec3): Vec3 | null;
-  /** From the eye through a pixel, one unit deep. */
-  ray(x: number, y: number): Vec3;
+  /** Along the sight line of a pixel, one unit deep. */
+  toward(x: number, y: number): Vec3;
   /** The point at a pixel and depth. */
   at(x: number, y: number, depth: number): Vec3;
+  /** Whether something at this depth can be seen. */
+  shows(depth: number): boolean;
+  /** Depth part of the way along a segment, as drawn on the canvas. */
+  depthAlong(a: number, b: number, t: number): number;
+  /**
+   * How far apart two depths are. A drawing keeps its shape when all its depths move by the same step:
+   * a factor in perspective, given as its logarithm, and a length in a parallel view.
+   */
+  step(from: number, to: number): number;
+  /** The depth one step away. */
+  moved(depth: number, step: number): number;
 }
 
 export function viewOf(c: Canvas, f: Frame): View {
@@ -128,13 +144,16 @@ export function viewOf(c: Canvas, f: Frame): View {
   const size: Vec2 = [WIDTH, c.size[1] * zoom];
   const pose: Pose = {
     ...c.pose,
+    ...(c.pose.projection === "parallel" && { height: c.pose.height / f.size }),
     position: f.into(c.pose.position),
     target: f.into(c.pose.target),
     up: f.turn(c.pose.up),
   };
   const { forward } = axes(pose);
-  const toward = (x: number, y: number) => ray(pose, toNdc(size, x, y)).direction;
+  const parallel = pose.projection === "parallel";
+  const sight = (x: number, y: number) => ray(pose, toNdc(size, x, y));
   return {
+    parallel,
     zoom,
     height: size[1],
     eye: pose.position,
@@ -143,7 +162,14 @@ export function viewOf(c: Canvas, f: Frame): View {
       const n = project(pose, v);
       return n && [...fromNdc(size, n), dot(sub(v, pose.position), forward)];
     },
-    ray: toward,
-    at: (x, y, depth) => add(pose.position, mul(toward(x, y), depth)),
+    toward: (x, y) => sight(x, y).direction,
+    at(x, y, depth) {
+      const { origin, direction } = sight(x, y);
+      return add(origin, mul(direction, depth));
+    },
+    shows: (depth) => Number.isFinite(depth) && (parallel || depth > 0),
+    depthAlong: (a, b, t) => (parallel ? mix(a, b, t) : 1 / ((1 - t) / a + t / b)),
+    step: (from, to) => (parallel ? to - from : Math.log(to / from)),
+    moved: (depth, step) => (parallel ? depth + step : depth * Math.exp(step)),
   };
 }

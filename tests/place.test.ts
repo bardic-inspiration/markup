@@ -187,11 +187,8 @@ describe("what isn't placed", () => {
     expect(place(lonely).size).toBe(0);
   });
 
-  it("anything in a parallel view, on a sheet, or without a model", () => {
+  it("anything on a sheet, or without a model", () => {
     const c = framed();
-    const { projection: _, ...rest } = c.pose;
-    const parallel = { ...rest, projection: "parallel" as const, height: 40 };
-    expect(place(over([{ ...c, pose: parallel }])).size).toBe(0);
     expect(place(over([{ ...c, base: "sheet" }])).size).toBe(0);
     expect(place({ ...over([c]), bases: [] }).size).toBe(0);
     expect(place(over([c]), () => ({ edges: new Float32Array(), depth: () => Infinity })).size).toBe(0);

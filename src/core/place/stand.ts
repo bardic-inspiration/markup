@@ -21,7 +21,7 @@ const TALL = 0.62;
 const NEAR = 9;
 /** How far above or below the face of a low step its level surface may be. */
 const STEP = 44;
-/** How much farther or nearer than the face that surface may be, as a share of its distance. */
+/** How much farther or nearer than the face that surface may be, as a share of its distance, or of the diagonal in a parallel view. */
 const SAME = 0.15;
 /** Half the width a normal is measured over. */
 const SPAN = 1.5;
@@ -49,7 +49,7 @@ function surfaceAt(view: View, depth: (x: number, y: number) => number, x: numbe
     if (!u || !v) return null;
     let n = cross(u, v);
     // The side that shows: a ceiling seen from below isn't level ground.
-    if (dot(n, view.ray(x, y)) > 0) n = mul(n, -1);
+    if (dot(n, view.toward(x, y)) > 0) n = mul(n, -1);
     return n[2] > length(n) * TILT ? p : null;
   };
 
@@ -61,7 +61,7 @@ function surfaceAt(view: View, depth: (x: number, y: number) => number, x: numbe
   }
   const face = point(x, y);
   if (!face) return null;
-  const far = dot(sub(face, view.eye), view.forward) * SAME;
+  const far = (view.parallel ? 1 : dot(sub(face, view.eye), view.forward)) * SAME;
   for (const way of [1, -1]) {
     for (let k = 2; k <= STEP; k += 2) {
       const p = level(x, y + way * k);
@@ -71,10 +71,10 @@ function surfaceAt(view: View, depth: (x: number, y: number) => number, x: numbe
   return null;
 }
 
-/** Where ink at a pixel meets a plane, as a depth. Null when it doesn't, in front of the eye. */
+/** Where ink at a pixel meets a plane, as a depth. Null when it doesn't where the view can see it. */
 export function depthOn(view: View, { point, normal }: Plane, [x, y]: Vec2): number | null {
-  const t = dot(sub(point, view.eye), normal) / dot(view.ray(x, y), normal);
-  return t > 0 && t < Infinity ? t : null;
+  const t = dot(sub(point, view.at(x, y, 0)), normal) / dot(view.toward(x, y), normal);
+  return view.shows(t) ? t : null;
 }
 
 /**
@@ -101,7 +101,7 @@ export function planeOf(view: View, depth: (x: number, y: number) => number, ink
     if (box.bottom - box.top < (box.right - box.left) * TALL || !onCanvas) return null;
     const point = surfaceAt(view, depth, ...low);
     if (point) {
-      const [x, y] = sub(view.eye, point);
+      const [x, y] = view.parallel ? mul(view.forward, -1) : sub(view.eye, point);
       plane = { point, normal: mul([x, y, 0], 1 / Math.hypot(x, y)) };
     }
   }

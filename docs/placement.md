@@ -49,7 +49,7 @@ Such a place has a support of 0.3, the least there is, and no lines, so no other
 
 ## Distances set by hand
 
-A slide with a distance wins over everything. The drawing keeps the shape its lines or its plane gave it, and moves along its sight lines until the middle of its box is that far along the view axis, growing as it recedes. A reset slide, with a null distance, changes nothing.
+A slide with a distance wins over everything. The drawing keeps the shape its lines or its plane gave it, and moves along its sight lines until the middle of its box is that far along the view axis, growing as it recedes. In a parallel view it keeps its size, and the distance can be zero or negative, since such a view also shows what is beside and behind its eye. A reset slide, with a null distance, changes nothing.
 
 - Lines that nothing has placed still have a shape, and are taken to be all at one distance before moving.
 - A drawing with no shape gets a plane square to the view.
@@ -59,9 +59,18 @@ A distance does nothing in a view where nothing is placed (see below).
 
 The perspective guides (`src/core/guides.ts`) keep to the world axes. They help the hand, and must not jump when a model is replaced.
 
+## Parallel views
+
+Sight lines that run side by side leave a piece one unknown as well: how far along them it lies, instead of how large it is. Everything above holds, with these differences:
+
+- **Distances differ by a length, not by a factor.** What is a share of the distance in perspective, such as how far apart two votes may be and still agree, is the same share of the model's diagonal. So where the eye sits along the view axis doesn't matter.
+- **A direction within 6° of the view axis is left out.** A plan sees the building's uprights end-on, so they fix no depth.
+- **Of edges in one direction seen within 2 pixels of each other, only the nearest counts.** In a plan, the foot of a wall lies right behind its top.
+- **A standing drawing** faces against the view axis, as there is no one eye to face.
+
 ## What takes part
 
-- Perspective canvases without a sheet, lens shift included, in a project whose model has sharp edges. Drawings in parallel views aren't placed.
+- Canvases without a sheet, in perspective or parallel, lens shift included, in a project whose model has sharp edges.
 - Drawings on two options of one group never support each other, because they are never seen together. A drawing outside the group can rest on one option and support the other.
 
 ## Limits
@@ -72,5 +81,6 @@ The perspective guides (`src/core/guides.ts`) keep to the world axes. They help 
 - Any single thin line is read as a building's line, so a stray stroke that ends on an edge is placed there.
 - A drawing made in the air whose lowest point has a level surface behind it stands on that surface, however far off.
 - The model's size sets how near counts as near. A small building in a very large site has fewer edges that count.
-- An edge that runs past the eye, partly behind it, doesn't count in that view.
-- The thresholds were tuned on one person's sketches of one model, those in `tests/fixtures/sketches/`.
+- An edge that runs past the eye, partly behind it, doesn't count in a perspective view.
+- Lines that firmly touch the model's edges in their own view stay there, even when another view shows them elsewhere. Ink in the air can touch an edge behind it by chance.
+- The thresholds were tuned on one person's sketches of one model, those in `tests/fixtures/sketches/`. All of these are in perspective: parallel views are tested only with lines computed from the model.

@@ -4,7 +4,7 @@ import { add, axes, dot, mul, sub } from "../camera.ts";
 import type { Box3 } from "../edit.ts";
 import { type Canvas, type Layer, type Project, STRIDE, type Vec2, type Vec3 } from "../model.ts";
 import { type Axis, type Frame, frameOf, type View, viewOf } from "./frame.ts";
-import { along, depthAlong, gap, type Ink, isLines, type Option, optionsFor, type Piece, piecesOf, seen } from "./lines.ts";
+import { along, gap, type Ink, isLines, type Option, optionsFor, type Piece, piecesOf, seen } from "./lines.ts";
 import { depthOn, facing, type Plane, planeOf } from "./stand.ts";
 
 /** What a canvas sees of the model. The scene supplies it; tests compute it. */
@@ -64,10 +64,7 @@ const APART = 1 / 75;
 
 /** The slow part, for one canvas. Keep it until the canvas's ink or the model changes. */
 export function read(p: Project, c: Canvas, sight: Sight): Reading {
-  const frame =
-    c.base === null && c.pose.projection === "perspective" && p.bases.some((b) => b.kind === "model")
-      ? frameOf(sight.edges)
-      : null;
+  const frame = c.base === null && p.bases.some((b) => b.kind === "model") ? frameOf(sight.edges) : null;
   if (!frame) return { canvas: c.id, seen: null };
   const view = viewOf(c, frame);
   const groups = new Map<string, Drawing>();
@@ -83,7 +80,7 @@ export function read(p: Project, c: Canvas, sight: Sight): Reading {
   const edges = lined.length ? seen(view, frame.edges) : [];
   const depth = (x: number, y: number) => sight.depth(x / view.zoom, y / view.zoom) / frame.size;
   for (const d of lined)
-    d.pieces = piecesOf(view, d.ink).map((piece) => ({ ...piece, options: optionsFor(piece, edges, depth) }));
+    d.pieces = piecesOf(view, d.ink).map((piece) => ({ ...piece, options: optionsFor(view, piece, edges, depth) }));
   for (const d of drawings) d.plane = planeOf(view, depth, d.ink.flatMap((s) => s.points));
   return { canvas: c.id, seen: { frame, view, drawings } };
 }
@@ -185,7 +182,7 @@ function choose(parts: Part[], apart: (a: string, b: string) => boolean): Map<Pa
       const piece = parts.indexOf(o);
       return o.lines.filter((l) => l.l > 40).map((l) => ({ a: l.a, b: l.b, k: l.k, l: 1 / 8, piece }));
     });
-    x.options = [...x.options, ...optionsFor(x.piece, seen(x.view, edges)).map((o) => ({ ...o, w: o.w * 0.6 }))];
+    x.options = [...x.options, ...optionsFor(x.view, x.piece, seen(x.view, edges)).map((o) => ({ ...o, w: o.w * 0.6 }))];
   });
   const before = parts.map((x) => x.pick);
   round();
@@ -230,7 +227,7 @@ function placeOf(frame: Frame, canvas: string, view: View, d: Drawing, form: For
         // A point is as deep as its own line there. Ink that isn't part of a line follows the nearest one.
         const off = (l: (typeof drawn)[number]) => (own.length ? Math.max(l.first - n, n - l.last) : gap(q, l.a, l.b));
         const near = (own.length ? own : drawn).reduce((a, b) => (Math.max(0, off(b)) < Math.max(0, off(a)) ? b : a));
-        return world(...q, depthAlong(near.a[2], near.b[2], along(q, near.a, near.b)));
+        return world(...q, view.depthAlong(near.a[2], near.b[2], along(q, near.a, near.b)));
       }),
     };
   });
@@ -311,25 +308,31 @@ function solve(p: Project, readings: Reading[], hand: Map<Drawing, Form>): { pla
 
 /**
  * The shape of a drawing moved along its sight lines until the middle of its box is `distance` along
- * the view axis. `form` is the one it has without, if it is placed. Null when it can't be moved there.
+ * the view axis. In perspective it grows with its distance; in a parallel view it keeps its size.
+ * `form` is the one it has without, if it is placed. Null when it can't be moved there.
  */
 function moved(c: Canvas, frame: Frame, view: View, d: Drawing, form: Form | undefined, distance: number): Form | null {
   if (!form) {
     // Lines still have their shape, all pieces at one distance. Anything else faces the eye.
     const pieces = d.pieces.map((piece): [Piece, number[]] => {
       const mean = piece.shape.reduce((a, b) => a + b, 0) / piece.shape.length;
-      return [piece, piece.shape.map((v) => v / mean)];
+      return [piece, piece.shape.map((v) => (view.parallel ? v - mean : v / mean))];
     });
     form = { plane: pieces.length ? null : facing(view), pieces };
   }
   const { box } = placeOf(frame, c.id, view, d, form);
   const middle = mul(add(box.min, box.max), 0.5);
-  const k = distance / dot(sub(middle, c.pose.position), axes(c.pose).forward);
-  if (!(k > 0 && k < Infinity)) return null;
+  const from = dot(sub(middle, c.pose.position), axes(c.pose).forward) / frame.size;
+  const step = view.step(from, distance / frame.size);
+  if (!Number.isFinite(step)) return null;
+  const shift = (v: Vec3): Vec3 => {
+    const [x, y, depth] = view.see(v)!;
+    return view.at(x, y, view.moved(depth, step));
+  };
   const { plane } = form;
   return {
-    plane: plane && { point: add(view.eye, mul(sub(plane.point, view.eye), k)), normal: plane.normal },
-    pieces: form.pieces.map(([piece, depths]) => [piece, depths.map((v) => v * k)]),
+    plane: plane && { point: shift(plane.point), normal: plane.normal },
+    pieces: form.pieces.map(([piece, depths]) => [piece, depths.map((v) => view.moved(v, step))]),
   };
 }
 
@@ -343,7 +346,7 @@ export function settle(p: Project, readings: Reading[]): Map<string, Place> {
     if (!c || !seen) continue;
     for (const d of seen.drawings) {
       const [slide] = c.slides.filter((s) => s.id === d.id).sort((a, b) => (a.time > b.time ? -1 : 1));
-      if (!slide?.distance) continue;
+      if (!slide || slide.distance === null) continue;
       const form = moved(c, seen.frame, seen.view, d, found.forms.get(d), slide.distance);
       if (form) hand.set(d, form);
     }

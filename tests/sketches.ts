@@ -49,7 +49,9 @@ export const libraryEdges: Float32Array = sharpEnds(buildEdges(mesh)).ends;
 /** Distance to the model at every pixel. The app asks the graphics card; this does it by hand. */
 function depthPicture(m: ModelMesh, pose: Pose, size: Vec2): Float32Array {
   const [w, h] = size;
-  const near = 0.3;
+  const parallel = pose.projection === "parallel";
+  // A parallel view shows what is behind its eye as well.
+  const near = parallel ? -Infinity : 0.3;
   const out = new Float32Array(w * h).fill(Infinity);
   const { forward } = axes(pose);
   const depthOf = (v: Vec3) => dot(sub(v, pose.position), forward);
@@ -74,7 +76,8 @@ function depthPicture(m: ModelMesh, pose: Pose, size: Vec2): Float32Array {
         const u = ((b[0] - px) * (c[1] - py) - (c[0] - px) * (b[1] - py)) / area;
         const v = ((c[0] - px) * (a[1] - py) - (a[0] - px) * (c[1] - py)) / area;
         if (u < 0 || v < 0 || u + v > 1) continue;
-        const d = 1 / (u / a[2] + v / b[2] + (1 - u - v) / c[2]);
+        const s = 1 - u - v;
+        const d = parallel ? u * a[2] + v * b[2] + s * c[2] : 1 / (u / a[2] + v / b[2] + s / c[2]);
         if (d < out[y * w + x]) out[y * w + x] = d;
       }
     }
