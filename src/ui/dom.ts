@@ -33,6 +33,8 @@ export const ICONS = {
   select: '<path stroke-dasharray="2.600 2" d="M10 3.500c4 0 7 2 7 5s-3 5.500-7 5.500-7-2-7-5 3-5.500 7-5.500z"/><path d="M6 13.500c-1.500 1-1.500 3 0 3.500"/>',
   note: '<circle cx="4.500" cy="15.500" r="2" fill="currentColor"/><path d="M8 4.500h6M8 8.500h9.500M8 12.500h9.500"/>',
   guides: '<path d="M1.500 7h17M10 7 2 17M10 7l8 10M10 7v10"/>',
+  /** A block, with a line drawn up from it. */
+  inModel: '<path d="M2.500 10.500 10 7l7.500 3.500L10 14z M2.500 10.500v3.500L10 17.500l7.500-3.500v-3.500M10 14v3.500"/><path stroke-width="2.200" d="M5.500 9V3.500L13 2"/>',
   undo: '<path d="M7 4 3.500 7.500 7 11M4 7.500h8a4.250 4.250 0 0 1 0 8.500H8"/>',
   redo: '<path d="M13 4l3.500 3.500L13 11M16 7.500H8a4.250 4.250 0 0 0 0 8.500h4"/>',
   eye: '<path d="M1.500 10S4.500 4.750 10 4.750 18.500 10 18.500 10 15.500 15.250 10 15.250 1.500 10 1.500 10z"/><circle cx="10" cy="10" r="2.250" fill="currentColor"/>',

@@ -278,12 +278,17 @@ export class Ui implements Prompts {
       }, { className: "tool toggle" }),
       app.guides && app.canvas?.base
         ? h("div", { className: "holder" }, guides, h("div", { className: "panel slim" }, this.guidesPanel()))
-        : guides),
+        : guides,
+      app.hasModels && !app.sheet && this.inkButton()),
       h("div", { className: "card" },
         this.button("Undo (Ctrl+Z)", ICONS.undo, false, app.undo, { disabled: !app.store.canUndo, "aria-pressed": undefined }),
         this.button("Redo (Ctrl+Y)", ICONS.redo, false, app.redo, { disabled: !app.store.canRedo, "aria-pressed": undefined }),
       ),
     ];
+  }
+
+  private inkButton() {
+    return this.button("Ink in the model (I)", ICONS.inModel, this.app.inkInModel, () => this.app.toggleInk(), { className: "tool toggle" });
   }
 
   toggleGuides() {
@@ -299,6 +304,7 @@ export class Ui implements Prompts {
         h("button", { className: "mode option", "aria-pressed": String(now === v), onclick: () => set(v) }, label)));
     return [
       app.hasModels && pair(app.project.display, [["arctic", "Arctic"], ["sketch", "Sketch"]], (v) => app.setDisplay(v)),
+      app.hasModels && h("div", { className: "card" }, this.inkButton()),
       pair(app.lens, [["perspective", "Perspective"], ["parallel", "Parallel"]], (v) => app.setLens(v)),
       h("div", { className: "card" }, this.chip("look", "Look from", "Look from", () =>
         h("div", { className: "grid around" },
@@ -499,6 +505,7 @@ export class Ui implements Prompts {
     const c = app.canvas;
     if (!c) return null;
     const list = app.project.canvases;
+    const placed = app.tally();
     const field = (key: "name" | "caption", placeholder: string) =>
       h("input", {
         type: "text", className: key, value: c[key] ?? "", placeholder, "aria-label": placeholder, "data-key": `${key}-${c.id}`,
@@ -511,6 +518,12 @@ export class Ui implements Prompts {
     return h("section", { className: "title card", "aria-label": "This view" },
       field("name", "View name"),
       field("caption", "Add a caption"),
+      placed && h("p", {
+        className: "placed",
+        title: placed.placed < placed.all
+          ? "To place the others, start a line on an edge of the model, or draw the same thing from another view."
+          : "Markup knows where every drawing of this view is in the model.",
+      }, `${placed.placed} of ${placed.all} in the model`),
       !c.base && h("button", {
         className: "small remove", title: "Delete this view", "aria-label": "Delete this view", onclick: () => app.removeCurrent(),
       }, svg(ICONS.close, 14, 20)),

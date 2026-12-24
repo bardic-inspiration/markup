@@ -119,6 +119,7 @@ export class Input {
 
   private setPress(p: Press | null) {
     this.press = this.view.press = p;
+    this.app.pressing = p !== null;
     this.view.request(false);
   }
 

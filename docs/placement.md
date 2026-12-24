@@ -1,6 +1,6 @@
 # Where a drawing is in the model
 
-Markup works out where a drawing is in the model, without knowing what it shows. For straight lines, two facts do it: people start a line on an edge that is already there, and the lines of a building run in the directions the building runs in. Other drawings stand or lie on what is under them, and a distance set by hand beats both. The code is in `src/core/place/`. It uses no DOM and no three.js, and nothing in the app calls it yet.
+Markup works out where a drawing is in the model, without knowing what it shows. For straight lines, two facts do it: people start a line on an edge that is already there, and the lines of a building run in the directions the building runs in. Other drawings stand or lie on what is under them, and a distance set by hand beats both. The code is in `src/core/place/`. It uses no DOM and no three.js.
 
 A drawing that nothing supports is *not placed*. It is missing from the result, never put at a guessed depth.
 
@@ -21,7 +21,15 @@ A `Place` holds every point of every stroke in the world, the straight lines fou
 
 A drawing with `plane` has all its ink on that plane, and no lines. Places follow from the ink and the model, so they are never saved.
 
+`Places` in `src/core/place/keep.ts` does the keeping. Each `step` reads one canvas whose strokes, pose or model changed, or settles once all are read. Notes, names and layer visibility cause no work.
+
 On the library's 1,936 usable edges, a canvas takes 10 to 40 ms to read and three canvases take a few milliseconds to settle.
+
+## In the app
+
+`App.places()` holds the result, for the ink shown in the model and the count in the title block. The work starts when the view is still, goes a canvas at a time, and waits while the pen is down. Until it is done, the last result shows. `Stage.sight` supplies the edges, and draws the depth picture only when `read` first asks for a depth; the picture isn't kept.
+
+Every canvas is read and settled, whatever its layers show, so hiding a layer never moves another drawing. What shows is chosen afterwards. How it looks is in the [design brief](design-brief.md#ink-in-the-model).
 
 ## How lines are placed
 

@@ -550,3 +550,16 @@ The [format](../schema/FORMAT.md) keeps three things beside the ink: which strok
 - **What a note is about** is chosen when its pin is put down: the nearest visible drawing within 2.5% of the canvas width, on whose layer the note goes, or else the view, on the active layer. While a note is open, its drawing has the selection's dashed box.
 - **How a note looks.** Black Host Grotesk with a white halo, up and to the right of a small black dot, or on the side with room. No card and no color. Lines break at 32 characters between words (`noteLines` in `src/core/notes.ts`, for every renderer), so nothing has to measure text for them to agree. It is 15 screen pixels high when made, stored in canvas pixels as a lineweight is. Notes hide with their layer and work the same on sheets.
 - **Notes in exports.** PNG pictures, saved previews and `images/<view>.png` draw them over the ink, as on screen; `<view>.ink.png` stays ink alone. SVG has a dot and a `<text>` in the group of their layer. JSON has them as data. PDF, Review PDF, FDF and DXF leave them out, and an export to one of those, of views with notes, warns. Each of the four would need text handling of its own (fonts in PDF, appearance streams in annotations, styles in DXF) and a check in the software that opens it, and an agent in Blender or three.js reads the JSON.
+
+### Ink in the model
+
+Drawings that Markup [can place](placement.md) show as lines in the model.
+
+- **In draw mode** you see what the *other* views placed, under the canvas you are drawing on. That is how one view guides the next.
+- **In camera mode** you see all of it. A film, and the canvas you are standing in, then carry only the ink that isn't placed, so each stroke shows once.
+- **One lineweight.** Placed lines are solid, in the ink's color, and 2 screen pixels wide at any distance or zoom. Behind the model they are thinner and faint, in Arctic and in Sketch. Ink a little behind a surface (0.6% of the model's radius) counts as on it, since a hand is never exact.
+- **Hidden layers** hide their ink here too, and so do options that aren't showing.
+- **The toggle** (`I`) is in both modes, on at start and not saved. It is left out on sheets and without a model, where it would do nothing.
+- **The title block** says "3 of 4 in the model", counting the drawings on layers that show. Its tooltip says what helps when some aren't placed.
+- **Exports and previews** show a view's own ink and nothing from others. Placed ink is a layer of its own that only the screen gets, apart from the scene that pictures and depths are drawn from.
+- **No second pane** beside the canvas, as the spike's prototype had. Tab already swaps between the two, and two live 3D views would halve both.
