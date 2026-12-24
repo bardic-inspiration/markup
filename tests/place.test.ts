@@ -112,7 +112,8 @@ describe("the same sketches, described another way", () => {
       sight: (c: Canvas): Sight => ({ edges, depth: (x, y) => sightOf(c.name).depth(x, y) * k }),
     };
   }
-  const originals = [extension, over([framed()])];
+  // Lines, and drawings that stand on the ground.
+  const originals = [extension, over([framed()]), over([sketched("View 1")])];
 
   function same(change: (c: Canvas) => Canvas, sight: (c: Canvas) => Sight, back: (v: Vec3) => Vec3) {
     for (const p of originals) {
@@ -126,7 +127,8 @@ describe("the same sketches, described another way", () => {
           ...a.lines.flatMap((l, i) => [[l.from, b.lines[i].from], [l.to, b.lines[i].to]]),
           ...a.strokes.flatMap((s, i) => s.points.map((v, k) => [v, b.strokes[i].points[k]])),
         ];
-        expect(Math.max(...pairs.map(([v, w]) => length(sub(v, back(w)))))).toBeLessThan(0.05);
+        // A surface is read off pixels, so one seen at a grazing angle far off can be a pixel's worth out.
+        expect(Math.max(...pairs.map(([v, w]) => length(sub(v, back(w)))))).toBeLessThan(a.how === "ground" ? 0.4 : 0.05);
       }
     }
   }
@@ -171,16 +173,16 @@ describe("the same sketches, described another way", () => {
 });
 
 describe("what isn't placed", () => {
-  it.each(["View 7", "View 9", "View 10"])("%s, which isn't straight lines", (name) => {
+  it.each(["View 7", "View 9", "View 10"])("by lines: %s, which isn't straight lines", (name) => {
     const p = over([sketched(name)]);
-    expect(read(p, p.canvases[0], sightOf(name)).seen!.drawings).toEqual([]);
-    expect(place(p).size).toBe(0);
+    expect(read(p, p.canvases[0], sightOf(name)).seen!.drawings.flatMap((d) => d.pieces)).toEqual([]);
+    for (const q of place(p).values()) expect([q.how, q.lines]).toEqual(["ground", []]);
   });
 
   it("a drawing with no edge near it", () => {
     const c = framed();
     const lonely = over([withInk(c, FRAME.map(([x, y]) => [x + 500, y - 480]))]);
-    // It is read as lines, but touches nothing.
+    // It is read as lines, but touches nothing, not even with its lowest point.
     expect(read(lonely, lonely.canvases[0], sightOf(c.name)).seen!.drawings.length).toBe(1);
     expect(place(lonely).size).toBe(0);
   });

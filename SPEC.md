@@ -18,19 +18,6 @@ The evidence is a spike: [its brief](https://github.com/bardic-inspiration/marku
 
 A decision marked `Why:` was the agent's call unless it names the owner, and can be reversed.
 
-### Standing drawings and hand distances
-
-*Built by [#13](https://github.com/bardic-inspiration/markup/issues/13).*
-
-What [the lines](docs/placement.md) can't place. `Place.how` gains `"ground"` for a drawing that stands or lies on the model, and `"hand"` for one with a distance.
-
-- **Standing.** A drawing at least 0.62 times as tall as it is wide, whose lowest point meets a level surface, stands there: all its ink on one upright plane that faces the eye. The surface is read from `Sight.depth`, so no height map of the model is needed: level means a normal within 37° of up, within 9 pixels of the point. Where the point is on the face of a low step, it is the level surface up to 44 pixels above or below, at a distance within 15%. On the spike's fixtures this finds the ground for 16 of the 18 upright drawings, within 0.4 m of the prototype. The other two run off the bottom of the canvas and are not placed.
-- **Looking down.** When the view axis is within 37° of straight down, the drawing lies on the level surface under its middle instead.
-- **Not placed.** Anything else, including a flat oval drawn on the ground in a low view. `Why:` the prototype finds those rings, but by recognizing a round base, and that is left for later.
-- **By hand.** A slide with a distance wins over everything. The drawing keeps the shape its lines or its plane gave it, moved along its sight lines until the middle of its box is that far away; it grows as it recedes. One that was not placed gets a plane facing the eye. `support` is 1, and other views may lean on it.
-
-A hand distance belongs to the drawing and is saved with it. Computed places are never saved: they follow from the ink and the model, and would go stale when Blender sends a new version. `Why` a distance and not a factor: a factor would mean something else each time the computed place changes, and nothing at all for a drawing that has none.
-
 ### Parallel views
 
 *Built by [#14](https://github.com/bardic-inspiration/markup/issues/14).*

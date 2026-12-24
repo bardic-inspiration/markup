@@ -101,20 +101,27 @@ function depthPicture(m: ModelMesh, pose: Pose, size: Vec2): Float32Array {
   return out;
 }
 
-const pictures = new Map<string, Float32Array>();
-
-/** What a captured view sees of the library. Its depth picture is worked out once, when first asked for. */
-export function sightOf(name: string): Sight {
-  const v = captured.views.find((x) => x.name === name)!;
-  const [w, h] = captured.size;
+/** What a view of the library from `pose` sees. Its depth picture is worked out once, when first asked for. */
+export function sightFrom(pose: Pose, size: Vec2 = captured.size): Sight {
+  const [w, h] = size;
+  let picture: Float32Array | undefined;
   return {
     edges: libraryEdges,
     depth(x, y) {
       [x, y] = [Math.floor(x), Math.floor(y)];
       if (x < 0 || y < 0 || x >= w || y >= h) return Infinity;
-      let picture = pictures.get(name);
-      if (!picture) pictures.set(name, (picture = depthPicture(mesh, { ...v.pose, shift: [0, 0] } as Pose, [w, h])));
+      picture ??= depthPicture(mesh, pose, size);
       return picture[y * w + x];
     },
   };
+}
+
+const sights = new Map<string, Sight>();
+
+/** What a captured view sees of the library. */
+export function sightOf(name: string): Sight {
+  const v = captured.views.find((x) => x.name === name)!;
+  let sight = sights.get(name);
+  if (!sight) sights.set(name, (sight = sightFrom({ ...v.pose, shift: [0, 0] } as Pose)));
+  return sight;
 }

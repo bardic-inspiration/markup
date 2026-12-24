@@ -1,6 +1,6 @@
 # Where a drawing is in the model
 
-Markup works out where the straight lines of a drawing lie in the model, without knowing what they are. Two facts do it: people start a line on an edge that is already there, and the lines of a building run in the directions the building runs in. The code is in `src/core/place/`. It uses no DOM and no three.js, and nothing in the app calls it yet.
+Markup works out where a drawing is in the model, without knowing what it shows. For straight lines, two facts do it: people start a line on an edge that is already there, and the lines of a building run in the directions the building runs in. Other drawings stand or lie on what is under them, and a distance set by hand beats both. The code is in `src/core/place/`. It uses no DOM and no three.js, and nothing in the app calls it yet.
 
 A drawing that nothing supports is *not placed*. It is missing from the result, never put at a guessed depth.
 
@@ -10,11 +10,20 @@ A drawing that nothing supports is *not placed*. It is missing from the result, 
 - `settle(project, readings)` settles all canvases together and returns a `Place` for each placed drawing. It changes no reading.
 - `Sight` is what a canvas sees of the model: the sharp edges of all models, and the depth at a pixel. Pass the same array of edges for every canvas, since what is worked out from it is kept with it.
 
-A `Place` holds every point of every stroke in the world, the straight lines found, a box, what fixed it (`edges` of the model or other `views`), and its support from 0 to 1. Places follow from the ink and the model, so they are never saved.
+A `Place` holds every point of every stroke in the world, the straight lines found, a box, its support from 0 to 1, and what fixed it:
+
+| `how` | What fixed it |
+|---|---|
+| `edges` | Lines that start on edges of the model |
+| `views` | Lines that agree with those placed from other views |
+| `ground` | The level surface it stands or lies on |
+| `hand` | The distance in its slide |
+
+A drawing with `plane` has all its ink on that plane, and no lines. Places follow from the ink and the model, so they are never saved.
 
 On the library's 1,936 usable edges, a canvas takes 10 to 40 ms to read and three canvases take a few milliseconds to settle.
 
-## How it works
+## How lines are placed
 
 1. **Directions.** Up, and the strongest right-angled pair of level directions among the model's edges, by length. The pair has to hold a fifth of the level edge length, or the world axes serve. It holds two thirds in the library example and about half in the chair.
 2. **Straight or not.** A drawing takes part when at least 70% of it runs in those directions as seen at that spot, and it doesn't turn gently all the way round. One thin line always takes part.
@@ -28,19 +37,40 @@ A stroke's points take the depth of its own lines. Ink of a placed drawing that 
 
 Lengths in space are shares of the diagonal of the model's box, measured along its own directions, so units and turns don't matter. Lengths on the canvas are pixels of a canvas 1600 wide.
 
+## Standing and lying drawings
+
+What the lines don't place, the surface under it can. `read` finds it from `Sight.depth`, so it needs no height map of the model. A surface is level when it tilts 37° or less from flat as seen from above, and it is looked for within 9 pixels of a point.
+
+- **Standing.** A drawing at least 0.62 times as tall as it is wide, whose lowest point is on the canvas and meets a level surface, stands there: all its ink on one upright plane that faces the eye. Where that point is on the face of a low step, the surface is the one up to 44 pixels above or below, at a distance within 15%.
+- **Lying.** When the view axis is within 37° of straight down, a drawing of any shape lies flat on the level surface under the middle of its box instead.
+- **Not placed.** Anything else, such as a flat oval drawn on the ground in a low view, or a drawing that runs off the bottom of the canvas.
+
+Such a place has a support of 0.3, the least there is, and no lines, so no other view leans on it.
+
+## Distances set by hand
+
+A slide with a distance wins over everything. The drawing keeps the shape its lines or its plane gave it, and moves along its sight lines until the middle of its box is that far along the view axis, growing as it recedes. A reset slide, with a null distance, changes nothing.
+
+- Lines that nothing has placed still have a shape, and are taken to be all at one distance before moving.
+- A drawing with no shape gets a plane square to the view.
+- Its support is 1, and other views lean on its lines.
+
+A distance does nothing in a view where nothing is placed (see below).
+
 The perspective guides (`src/core/guides.ts`) keep to the world axes. They help the hand, and must not jump when a model is replaced.
 
 ## What takes part
 
-- Perspective canvases without a sheet, lens shift included, in a project that has a model. Drawings in parallel views aren't placed.
+- Perspective canvases without a sheet, lens shift included, in a project whose model has sharp edges. Drawings in parallel views aren't placed.
 - Drawings on two options of one group never support each other, because they are never seen together. A drawing outside the group can rest on one option and support the other.
 
 ## Limits
 
 - There is one pair of level directions, so a wing at another angle isn't placed.
-- Curves aren't placed.
+- Curves are placed only as standing or lying drawings, on one flat plane.
 - Fragments with little drawn can be meters off.
 - Any single thin line is read as a building's line, so a stray stroke that ends on an edge is placed there.
+- A drawing made in the air whose lowest point has a level surface behind it stands on that surface, however far off.
 - The model's size sets how near counts as near. A small building in a very large site has fewer edges that count.
 - An edge that runs past the eye, partly behind it, doesn't count in that view.
 - The thresholds were tuned on one person's sketches of one model, those in `tests/fixtures/sketches/`.
