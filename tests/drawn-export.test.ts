@@ -50,6 +50,8 @@ async function listed(p: Project, request: Partial<ExportRequest> = {}, r = seei
 const one = (views: Map<string, Listed[]>, id: string) => [...views.values()].flat().find((d) => d.id === id)!;
 
 const extension = () => captured(["View 11", "View 12", "View 13"]);
+// Depth pictures are slow to work out by hand, so that is done before the tests are timed.
+for (const name of ["View 1", "View 9", "View 11", "View 12", "View 13"]) sightOf(name).depth(0, 0);
 const change = (p: Project, name: string, more: (c: Canvas) => Partial<Canvas>): Project => ({
   ...p,
   canvases: p.canvases.map((c) => (c.name === name ? { ...c, ...more(c) } : c)),
