@@ -41,6 +41,16 @@ export type Linetype = (typeof LINETYPES)[number];
 /** Numbers stored per point: x, y, pressure (0 to 1), milliseconds since the stroke began. */
 export const STRIDE = 4;
 
+/** When each part of a stroke or note was last changed after it was saved or sent, ISO 8601. */
+export interface Changed {
+  /** Where it is: a stroke's `points`, a note's `at`. */
+  place?: string;
+  /** What it is part of: its `layer` and `drawing`. */
+  group?: string;
+  /** What a note says: its `text`. */
+  words?: string;
+}
+
 export interface Stroke {
   id: string;
   layer: string;
@@ -49,8 +59,8 @@ export interface Stroke {
   author: string;
   /** When the stroke began, ISO 8601. */
   time: string;
-  /** When it was last changed after it was saved or sent, ISO 8601. Absent while it is as first drawn. */
-  changed?: string;
+  /** Absent while it is as first drawn. */
+  changed?: Changed;
   /** `#rrggbb` */
   color: string;
   /** Lineweight in canvas pixels at pressure 0.5. */
@@ -69,8 +79,8 @@ export interface Note {
   author: string;
   /** When it was written, ISO 8601. */
   time: string;
-  /** When it was last changed after it was saved or sent, ISO 8601. Absent while it is as first written. */
-  changed?: string;
+  /** Absent while it is as first written. */
+  changed?: Changed;
   text: string;
   /** Pin, in canvas pixels. */
   at: Vec2;

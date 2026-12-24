@@ -118,7 +118,7 @@ export async function run(command: Command, host: Host): Promise<Result> {
       for (const copy of command.copies) {
         const m = merge(bundle, await host.open(copy));
         bundle = m.bundle;
-        lines.push(`${copy}: ${count(m.strokes, "stroke")}, ${count(m.notes, "note")}, ${count(m.canvases, "view")} added`);
+        lines.push(`${copy}: ${count(m.strokes, "stroke")}, ${count(m.notes, "note")}, ${count(m.canvases, "view")} added, ${m.changed} changed`);
       }
       await host.save(command.project, bundle);
       return { lines, warnings: [] };
@@ -136,8 +136,9 @@ export function mergeNews(m: Merged): string {
     m.strokes && count(m.strokes, "stroke"),
     m.notes && count(m.notes, "note"),
     m.canvases && count(m.canvases, "new view"),
+    m.changed && count(m.changed, "change"),
   ].filter((t) => t !== 0);
-  if (!news.length) return "Merged. There was nothing new in this copy.";
+  if (!news.length) return "Merged. This copy had no new or changed ink or notes.";
   return `Merged ${[news.slice(0, -1).join(", "), news.at(-1)].filter(Boolean).join(" and ")}.`;
 }
 

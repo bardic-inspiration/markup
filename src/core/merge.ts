@@ -1,11 +1,8 @@
 /** Bring a reviewer's copy of a project back into this one. */
 
-import { isPiece, when } from "./changes.ts";
+import { differs, PARTS, pieceShift, when, withPart } from "./changes.ts";
 import type { Bundle } from "./format.ts";
-import type { Canvas, Note, Slide, Stroke } from "./model.ts";
-
-/** What strokes and notes have in common. */
-type Ink = Pick<Stroke, "id" | "layer" | "changed"> & Pick<Note, "drawing">;
+import { type Canvas, type Note, type Slide, type Stroke, STRIDE } from "./model.ts";
 
 /** Union by id. Where both have an item, `pick` decides. Order: ours, then what they added. */
 function union<T extends { id: string }>(ours: T[], theirs: T[], pick: (a: T, b: T) => T): T[] {
@@ -21,39 +18,54 @@ function union<T extends { id: string }>(ours: T[], theirs: T[], pick: (a: T, b:
 }
 
 /**
- * The slides of a copy that still belong to their drawing once its canvas has `ink`. Nothing stored says
- * which strokes a distance was given to, so where that is in doubt the slide goes. A join may have
- * brought the distance, or brought strokes later, and shows as a change to the strokes it brought:
- * - When a stroke changed since the distance was set ends up in another drawing, it may have been for that one.
- * - When any other stroke does, one that was there when the distance was set has to be left: older than
- *   the distance, and not changed since.
- * - When none does, what is in the drawing has to be some of what this copy had there.
+ * The distances of a copy that still hold once its canvas has `ink`. Nothing stored says which strokes a
+ * distance was given to, so where strokes left the drawing and that is in doubt, it goes:
+ * - When all of them are in one other drawing that this copy knows, the other copy joined the two, and it
+ *   goes along.
+ * - When some stay, it stays if it is sure to have been for those: one is older than the distance, and
+ *   neither that nor any that left was regrouped since. A join may have brought the distance, or brought
+ *   strokes later, and shows as a change to the strokes it brought.
  */
 function own(copy: Canvas, ink: Stroke[]): Slide[] {
   if (!copy.slides.length) return [];
   const known = new Map(copy.strokes.map((s) => [s.id, s]));
-  const moves = ink.map((s) => ({ to: s.drawing, was: known.get(s.id) ?? copy.strokes.find((x) => isPiece(s, x)) }));
-  return copy.slides.filter(({ id, time }) => {
-    const since = (s: Stroke) => !!s.changed && when(s.changed) >= when(time);
-    const has = moves.filter((m) => m.to === id);
-    if (!has.length) return true;
-    const stayed = has.flatMap(({ was }) => (was?.drawing === id ? [was] : []));
-    const left = moves.flatMap(({ to, was }) => (to !== id && was?.drawing === id ? [was] : []));
-    if (!left.length) return stayed.length > 0 || (copy.strokes.some((s) => s.drawing === id) && !has.some((m) => m.was));
-    return !left.some(since) && stayed.some((s) => !since(s) && when(s.time) < when(time));
+  const moves = ink.map((s) => ({ to: s.drawing, was: known.get(s.id) ?? copy.strokes.find((x) => pieceShift(s, x)) }));
+  return copy.slides.flatMap((slide) => {
+    const { id, time } = slide;
+    const since = (s: Stroke) => !!s.changed?.group && when(s.changed.group) >= when(time);
+    const had = moves.filter((m) => m.was?.drawing === id);
+    const left = had.filter((m) => m.to !== id);
+    if (!left.length) return [slide];
+    if (!moves.some((m) => m.to === id)) {
+      const [to, ...more] = new Set(left.map((m) => m.to));
+      return !more.length && copy.strokes.some((s) => s.drawing === to) ? [{ ...slide, id: to }] : [];
+    }
+    const sure = had.some((m) => m.to === id && !since(m.was!) && when(m.was!.time) < when(time));
+    return sure && !left.some((m) => since(m.was!)) ? [slide] : [];
   });
+}
+
+/** One slide for each drawing: the latest. */
+function latestSlides(slides: Slide[]): Slide[] {
+  const by = new Map<string, Slide>();
+  for (const s of slides) if (!(by.get(s.id)?.time! >= s.time)) by.set(s.id, s);
+  return [...by.values()];
 }
 
 export interface Merged {
   bundle: Bundle;
+  /** How much was added. */
   strokes: number;
   notes: number;
   canvases: number;
+  /** How many strokes and notes of ours are different now, or gone. */
+  changed: number;
 }
 
 /**
  * Adds everything new and keeps deletions from either side. Of a stroke or note that both sides have it
- * takes the one changed last, and of anything else both sides have, the later copy's.
+ * takes each part from the side that changed that last, and of anything else both sides have, the later
+ * copy's.
  */
 export function merge(ours: Bundle, theirs: Bundle): Merged {
   const [a, b] = [ours.project, theirs.project];
@@ -68,38 +80,48 @@ export function merge(ours: Bundle, theirs: Bundle): Merged {
   const kept = new Set(layers.map((l) => l.id));
   const inked = <T extends { id: string; layer: string }>(list: T[]) => alive(list).filter((t) => kept.has(t.layer));
   /**
-   * The stroke or note that was changed last, or else the later copy's. On a layer that the other copy
-   * deleted without knowing it had this, it stays where that copy had it.
+   * A stroke or note with each part from the side that changed it last, or else from the later copy. On a
+   * layer that the other copy deleted without knowing it had this, it stays where that copy had it.
    */
-  const latest = <T extends Ink>(x: T, y: T): T => {
-    const d = when(y.changed) - when(x.changed);
-    const [won, lost] = (d ? d > 0 : newer) ? [y, x] : [x, y];
-    return kept.has(won.layer) || !kept.has(lost.layer) ? won : { ...won, layer: lost.layer };
+  const latest = <T extends Stroke | Note>(x: T, y: T): T => {
+    let t = x;
+    for (const part of PARTS) {
+      const d = when(y.changed?.[part]) - when(x.changed?.[part]);
+      const [won, lost] = (d ? d > 0 : newer) ? [y, x] : [x, y];
+      if (won === y) t = withPart(t, part, y);
+      if (part === "group" && !kept.has(won.layer) && kept.has(lost.layer)) t = { ...t, layer: lost.layer };
+    }
+    return t;
   };
   /**
-   * Keeps a drawing and its notes on one layer: that of its stroke changed last, or else the later copy's.
-   * A stroke that one copy moved counts even if the other deleted it, since pieces of it may be left.
-   * What is left then takes its time, as nothing else says when that was, and an older copy would undo the move.
+   * The strokes of `mine`, where what is left of a line that was rubbed out there is merged with that
+   * line in `other`: it goes where the line went.
    */
+  const pieces = (mine: Canvas, other: Canvas, pick: (piece: Stroke, line: Stroke) => Stroke): Stroke[] => {
+    const [here, there] = [mine, other].map((c) => new Set(c.strokes.map((s) => s.id)));
+    const rubbed = other.strokes.filter((s) => removed.has(s.id) && !here.has(s.id));
+    if (!rubbed.length) return mine.strokes;
+    return mine.strokes.map((piece) => {
+      if (there.has(piece.id)) return piece;
+      for (const line of rubbed) {
+        const by = pieceShift(piece, line);
+        if (!by) continue;
+        const { layer, drawing, changed } = line;
+        const points = piece.points.map((v, i) => (i % STRIDE < 2 ? Math.round((v + by[i % STRIDE]) * 100) / 100 : v));
+        return pick(piece, { ...piece, layer, drawing, changed, points: by[0] || by[1] ? points : piece.points });
+      }
+      return piece;
+    });
+  };
+  /** Keeps a drawing and its notes on one layer: that of its stroke regrouped last, or else the later copy's. */
   const together = (x: Canvas, y: Canvas): Pick<Canvas, "strokes" | "notes"> => {
-    const strokes = union(x.strokes, y.strokes, latest);
-    const notes = union(x.notes, y.notes, latest);
+    const strokes = inked(union(pieces(x, y, latest), pieces(y, x, (piece, line) => latest(line, piece)), latest));
     const last = new Set(later(x, y).strokes.map((s) => s.id));
-    const order = strokes
-      .filter((s) => kept.has(s.layer))
-      .sort((s, t) => when(s.changed) - when(t.changed) || +last.has(s.id) - +last.has(t.id) || (s.id < t.id ? -1 : 1));
-    const by = new Map(order.map((s) => [s.drawing, s]));
-    const disputed = new Set([...x.strokes, ...y.strokes].filter((s) => by.get(s.drawing)?.layer !== s.layer).map((s) => s.drawing));
-    const settled = inked(
-      strokes.map((s) => {
-        const to = by.get(s.drawing);
-        if (!to || !disputed.has(s.drawing)) return s;
-        const dated = removed.has(to.id) && when(to.changed) > when(s.changed);
-        return { ...s, layer: to.layer, ...(dated && { changed: to.changed }) };
-      }),
-    );
-    const on = new Map(settled.map((s) => [s.drawing, s.layer]));
-    return { strokes: settled, notes: inked(notes.map((n) => ({ ...n, layer: on.get(n.drawing ?? "") ?? n.layer }))) };
+    const time = (s: Stroke) => when(s.changed?.group);
+    const order = [...strokes].sort((s, t) => time(s) - time(t) || +last.has(s.id) - +last.has(t.id) || (s.id < t.id ? -1 : 1));
+    const on = new Map(order.map((s) => [s.drawing, s.layer]));
+    const settle = <T extends Stroke | Note>(t: T): T => ({ ...t, layer: on.get(t.drawing ?? "") ?? t.layer });
+    return { strokes: strokes.map(settle), notes: inked(union(x.notes, y.notes, latest).map(settle)) };
   };
   const canvases = alive(
     union(a.canvases, b.canvases, (x, y): Canvas => {
@@ -108,7 +130,7 @@ export function merge(ours: Bundle, theirs: Bundle): Merged {
         ...later(x, y),
         ...ink,
         review: (y.review.at ?? "") > (x.review.at ?? "") ? y.review : x.review,
-        slides: union(own(x, ink.strokes), own(y, ink.strokes), (s, t) => (t.time > s.time ? t : s)),
+        slides: latestSlides([...own(x, ink.strokes), ...own(y, ink.strokes)]),
       };
     }),
   ).map((c) => ({ ...c, strokes: inked(c.strokes), notes: inked(c.notes) }));
@@ -124,10 +146,13 @@ export function merge(ours: Bundle, theirs: Bundle): Merged {
     canvases,
     removed: [...removed].sort(),
   };
+  const now = new Map(canvases.flatMap((c) => [...c.strokes, ...c.notes]).map((t) => [t.id, t]));
+  const had = a.canvases.flatMap((c) => [...c.strokes, ...c.notes]);
   return {
     bundle: { project, assets: new Map([...theirs.assets, ...ours.assets]) },
     canvases: canvases.filter((c) => !before.has(c.id)).length,
     strokes: canvases.reduce((n, c) => n + c.strokes.filter((s) => !before.has(s.id)).length, 0),
     notes: canvases.reduce((n, c) => n + c.notes.filter((t) => !before.has(t.id)).length, 0),
+    changed: had.filter((t) => !now.has(t.id) || PARTS.some((part) => differs(part, t, now.get(t.id)!))).length,
   };
 }
