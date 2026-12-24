@@ -5,6 +5,7 @@ import { drawingOf } from "../drawings.ts";
 import { inkBounds } from "../edit.ts";
 import { canvasFile, type Files, FORMAT, schema, stringify, text, validate } from "../format.ts";
 import { type Canvas, type Pose, type Project, SCHEMA } from "../model.ts";
+import { notesOn } from "../notes.ts";
 import { fileNames, inkOf, type Selection, withSuffix } from "./select.ts";
 import type { Raster } from "./index.ts";
 
@@ -30,7 +31,7 @@ export async function toStructured(p: Project, sel: Selection, raster: Raster): 
       const image = `images/${withSuffix(name, v)}.png`;
       const ink = `images/${withSuffix(name, v)}.ink.png`;
       const strokes = inkOf(p, c, v);
-      files.set(image, await raster.composite(c, strokes));
+      files.set(image, await raster.composite(c, strokes, notesOn(c, v.layers)));
       files.set(ink, await raster.ink(c, strokes));
       images.push({ layers: v.layers.map((l) => l.id), image, ink });
     }

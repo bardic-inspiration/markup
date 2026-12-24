@@ -6,7 +6,7 @@ import { nearestAci } from "../src/core/export/dxf.ts";
 import { exportProject, FORMATS, type Format } from "../src/core/export/index.ts";
 import { apply } from "../src/core/export/annotations.ts";
 import { pageMatrix } from "../src/core/export/pdf.ts";
-import { note, pdf, raster, sample, stroke, wave } from "./helpers.ts";
+import { note, pdf, PNG, raster, sample, stroke, wave } from "./helpers.ts";
 
 const all = Object.keys(FORMATS) as Format[];
 const decode = (b?: Uint8Array) => new TextDecoder().decode(b);
@@ -208,5 +208,76 @@ describe("commands", () => {
     });
     await expect(run({ name: "export", formats: ["svg"], out: "o", views: ["Lobby"] }, host)).rejects.toThrow(/no view called/i);
     await expect(run({ name: "nope" } as never, host)).rejects.toThrow(/Unknown command/);
+  });
+});
+
+describe("notes", () => {
+  /** The sample with a note on the view, one on a hidden layer and one for each of two options. */
+  async function noted() {
+    const b = await sample();
+    const view = b.project.canvases[1];
+    const [ink] = b.project.layers;
+    const one = edit.addLayer(b.project, "option");
+    const two = edit.addLayer(one.project, "option");
+    const hidden = edit.addLayer(two.project, "topic");
+    const p = edit.setCanvas(edit.showLayer(hidden.project, hidden.layer.id, false), view.id, {
+      notes: [
+        note(ink.id, { id: "roof", text: 'Roof & <eaves> "low", and longer than one line', at: [100, 200], size: 20 }),
+        note(one.layer.id, { id: "a", text: "First" }),
+        note(two.layer.id, { id: "b", text: "Second" }),
+        note(hidden.layer.id, { id: "secret", text: "Secret" }),
+      ],
+    });
+    // Both options, though only one shows at a time.
+    const layers = [ink, one.layer, two.layer].map((l) => l.name);
+    return { bundle: { ...b, project: p }, ink, layers, options: [one.layer, two.layer] };
+  }
+
+  it("draws each picture's own notes, and none on the ink alone", async () => {
+    const { bundle, layers } = await noted();
+    const drawn: string[] = [];
+    const inks: unknown[][] = [];
+    const spy = {
+      ...raster,
+      ink: async (...args: unknown[]) => (inks.push(args), PNG),
+      composite: async (...[c, , notes]: Parameters<typeof raster.composite>) => {
+        if (c.id === bundle.project.canvases[1].id) drawn.push(notes.map((n) => n.id).join());
+        return PNG;
+      },
+    };
+    await exportProject(bundle, { formats: ["png", "json"], layers }, spy);
+    // PNG and images/<view>.png share a picture per option.
+    expect(drawn).toEqual(["roof,a", "roof,b"]);
+    expect(inks.every((args) => args.length === 2)).toBe(true);
+  });
+
+  it("writes them into SVG as text in their layer's group", async () => {
+    const { bundle, ink, layers, options } = await noted();
+    const { files, warnings } = await exportProject(bundle, { formats: ["svg"], layers }, raster);
+    expect(warnings).toEqual([]);
+    const svg = decode([...files].find(([k]) => k.startsWith("view-01."))![1]);
+    const group = (id: string) => svg.split(`<g id="${id}"`)[1].split("</g>")[0];
+    const lines = [...group(ink.id).matchAll(/<tspan[^>]*>([^<]*)<\/tspan>/g)].map((m) => m[1]);
+    expect(lines).toEqual(["Roof &#38; &#60;eaves&#62; &#34;low&#34;, and longer", "than one line"]);
+    expect(group(ink.id)).toContain("<text ");
+    expect(group(options[0].id)).toContain(">First<");
+    expect(svg).not.toContain("Second");
+    expect(svg).not.toContain("Secret");
+  });
+
+  it.each([
+    [["pdf", "review", "fdf", "dxf", "png"], "PDF, Review PDF, FDF or DXF"],
+    [["dxf", "pdf"], "PDF or DXF"],
+    [["fdf"], "FDF"],
+  ] as [Format[], string][])("warns once that %j leaves them out", async (formats, named) => {
+    const { bundle } = await noted();
+    const { warnings } = await exportProject(bundle, { formats }, raster);
+    expect(warnings.filter((w) => w.startsWith("Notes"))).toEqual([`Notes aren't in ${named}. PNG, SVG and JSON have them.`]);
+  });
+
+  it("doesn't warn when the views exported have none", async () => {
+    const { bundle } = await noted();
+    const { warnings } = await exportProject(bundle, { formats: ["pdf", "review", "fdf", "dxf"], views: ["plan"] }, raster);
+    expect(warnings.filter((w) => w.startsWith("Notes"))).toEqual([]);
   });
 });

@@ -1,6 +1,7 @@
 /** Finished pictures of canvases, for exports and saved previews. */
 
 import { drawStrokes } from "../canvas/ink.ts";
+import { drawNotes, loadNoteFont } from "../canvas/notes.ts";
 import type { Raster } from "../core/export/index.ts";
 import { type Canvas, isSheet, type Project, type Sheet, type Vec2 } from "../core/model.ts";
 import type { SheetPainter } from "./sheets.ts";
@@ -80,12 +81,14 @@ export function makeRaster(project: Project, stage: Stage, painter: SheetPainter
       drawStrokes(ctx, strokes);
       return png(el);
     },
-    async composite(c, strokes) {
+    async composite(c, strokes, notes) {
+      if (notes.length) await loadNoteFont(notes);
       const { k, output } = measure(c);
       const [el, ctx] = blank(output);
       ctx.drawImage(await base(c), 0, 0, ...output);
       ctx.scale(k, k);
       drawStrokes(ctx, strokes);
+      drawNotes(ctx, c.size, notes);
       return png(el);
     },
   };

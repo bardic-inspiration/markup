@@ -3,6 +3,11 @@
 import type { Note, Vec2 } from "../core/model.ts";
 import { noteLayout } from "../core/notes.ts";
 
+const font = (size: number) => `400 ${size}px 'Host Grotesk Variable', sans-serif`;
+
+/** A canvas draws with what is loaded, and a font loads only once something on the page needs it. */
+export const loadNoteFont = (notes: Note[]) => document.fonts.load(font(16), notes.map((n) => n.text).join());
+
 export function drawPin(ctx: CanvasRenderingContext2D, { at: [x, y], size }: Pick<Note, "at" | "size">) {
   ctx.beginPath();
   ctx.arc(x, y, size * 0.2, 0, Math.PI * 2);
@@ -22,7 +27,7 @@ export function drawNotes(ctx: CanvasRenderingContext2D, size: Vec2, notes: Note
     drawPin(ctx, n);
     if (n.id === open) continue;
     const { lines, x, y, step, anchor } = noteLayout(n, size);
-    ctx.font = `400 ${n.size}px 'Host Grotesk Variable', sans-serif`;
+    ctx.font = font(n.size);
     ctx.textAlign = anchor === "start" ? "left" : "right";
     ctx.lineWidth = n.size * 0.28;
     ctx.strokeStyle = "#fff";

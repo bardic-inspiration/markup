@@ -1,7 +1,7 @@
 /** Notes: how their words break, where they show, and what they are about. */
 
 import { distanceTo } from "../ink/geometry.ts";
-import { type Canvas, type Note, type Project, type Vec2, visibleLayers } from "./model.ts";
+import { type Canvas, type Layer, type Note, type Project, type Vec2, visibleLayers } from "./model.ts";
 
 /** Characters in a line of a note. */
 const LINE = 32;
@@ -70,9 +70,11 @@ export function noteLayout(n: Pick<Note, "at" | "text" | "size">, [width, height
   };
 }
 
+/** The notes on some layers, bottom to top. */
+export const notesOn = (c: Canvas, layers: Layer[]): Note[] => layers.flatMap((l) => c.notes.filter((n) => n.layer === l.id));
+
 /** The notes on visible layers, bottom to top. */
-export const shownNotes = (p: Project, c: Canvas): Note[] =>
-  visibleLayers(p).flatMap((l) => c.notes.filter((n) => n.layer === l.id));
+export const shownNotes = (p: Project, c: Canvas): Note[] => notesOn(c, visibleLayers(p));
 
 /**
  * What a note pinned at `at` is about: the nearest visible drawing within reach, on that drawing's
