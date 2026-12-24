@@ -471,7 +471,7 @@ Answered 2026-12-22. These settle the matching **Open** marks in the sections ab
 | 3. Plot units or screen units for lineweights? | Screen. |
 | 4. Real-time or asynchronous review? | Asynchronous. |
 | 5. Handwriting recognition in v1? | No. |
-| 6. Name the model objects a sketch touches? | Not yet; an engine can deduce that. The intent is not to draw *on* the objects but to project from one or several perspective viewports to interpret an overlay. |
+| 6. Name the model objects a sketch touches? | Not yet; an engine can deduce that. The intent is not to draw *on* the objects but to project from one or several perspective viewports to interpret an overlay. The edges a drawing starts on do say [where it is](placement.md). |
 | 7. Operating systems? | Windows. |
 | 8. Open source? | Yes, Apache 2.0. |
 | 9. A working name? | Still open. The build uses "Markup". |

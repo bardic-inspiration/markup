@@ -84,7 +84,7 @@ npm run examples    # rebuild the example projects
 
 | Folder | |
 |---|---|
-| `src/core` | Data model, file format, camera math, exporters, commands. No DOM. |
+| `src/core` | Data model, file format, camera math, [placing drawings](docs/placement.md), exporters, commands. No DOM. |
 | `src/ink` | Points to outlines, erasing, the hand-drawn look. No DOM. |
 | `src/canvas` | Tools, pointer input, drawing in 2D |
 | `src/scene` | three.js: models, sheets, arctic and sketch modes |
