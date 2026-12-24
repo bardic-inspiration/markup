@@ -19,6 +19,7 @@ import {
   type Project,
   type Sheet,
   sheetPose,
+  stacked,
   type Stroke,
   STRIDE,
   type Vec2,
@@ -89,6 +90,23 @@ function wholes(c: Canvas, ids: Set<string>): Map<string, boolean> {
   return whole;
 }
 
+/** The visible stroke on top at a point, or undefined. */
+function strokeAt(p: Project, c: Canvas, [x, y]: Vec2, radius: number): Stroke | undefined {
+  return stacked(p, c).findLast((s) => rubOut(s.points, x, y, radius + s.width / 2));
+}
+
+/**
+ * What a tap selects: the drawing under it, or the one line when that drawing was already the
+ * selection. Null when there is nothing under it.
+ */
+export function pick(p: Project, c: Canvas, selected: Set<string>, at: Vec2, radius: number): Set<string> | null {
+  const hit = strokeAt(p, c, at, radius);
+  if (!hit) return null;
+  const drawing = c.strokes.filter((s) => s.drawing === hit.drawing).map((s) => s.id);
+  const picked = drawing.length === selected.size && drawing.every((id) => selected.has(id));
+  return new Set(picked ? [hit.id] : drawing);
+}
+
 /** Moves strokes. Notes go along when the whole of their drawing does. */
 export function moveStrokes(p: Project, canvas: string, ids: Set<string>, dx: number, dy: number): Project {
   const by = (v: number, d: number) => Math.round((v + d) * 100) / 100;
@@ -119,6 +137,48 @@ export const relayerStrokes = (p: Project, canvas: string, ids: Set<string>, lay
       notes: c.notes.map((n) => (whole.get(n.drawing ?? "") ? { ...n, layer } : n)),
     };
   });
+
+/** Whether `ids` are part of one drawing. */
+export function canSplit(c: Canvas, ids: Set<string>): boolean {
+  const whole = wholes(c, ids);
+  return whole.size === 1 && ![...whole.values()][0];
+}
+
+/** Gives part of a drawing an id of its own. Notes and the slide stay with the rest. */
+export function splitDrawing(p: Project, canvas: string, ids: Set<string>): Project {
+  const c = findCanvas(p, canvas);
+  if (!c || !canSplit(c, ids)) return p;
+  const drawing = newId("d");
+  return setStrokes(p, canvas, ids, (s) => [{ ...s, drawing }]);
+}
+
+/** Whether `ids` touch several drawings, all on one layer. */
+export function canJoin(c: Canvas, ids: Set<string>): boolean {
+  const touched = c.strokes.filter((s) => ids.has(s.id));
+  return new Set(touched.map((s) => s.drawing)).size > 1 && new Set(touched.map((s) => s.layer)).size === 1;
+}
+
+/**
+ * Makes the drawings that `ids` touch into one, with the id of the one begun first. It has all
+ * their notes and the latest of their slides.
+ */
+export function joinDrawings(p: Project, canvas: string, ids: Set<string>): Project {
+  const c = findCanvas(p, canvas);
+  if (!c || !canJoin(c, ids)) return p;
+  const joined = wholes(c, ids);
+  // A time that can't be read counts as the latest.
+  const began = (s: Stroke) => Date.parse(s.time) || Infinity;
+  const [first] = c.strokes
+    .filter((s) => joined.has(s.drawing))
+    .sort((a, b) => began(a) - began(b) || (a.id < b.id ? -1 : 1));
+  const into = first.drawing;
+  const [slide] = c.slides.filter((s) => joined.has(s.id)).sort((a, b) => (a.time > b.time ? -1 : 1));
+  return setCanvas(p, canvas, {
+    strokes: c.strokes.map((s) => (joined.has(s.drawing) ? { ...s, drawing: into } : s)),
+    notes: c.notes.map((n) => (joined.has(n.drawing ?? "") ? { ...n, drawing: into } : n)),
+    slides: [...c.slides.filter((s) => !joined.has(s.id)), ...(slide ? [{ ...slide, id: into }] : [])],
+  });
+}
 
 /* Layers */
 

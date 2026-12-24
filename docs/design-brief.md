@@ -542,4 +542,6 @@ The [format](../schema/FORMAT.md) keeps three things beside the ink: which strok
 - **Notes point at a drawing, not at strokes.** Erasing gives the pieces of a stroke new ids, and the pieces keep their drawing.
 - **Words outlive lines.** Deleting ink keeps the notes about it, which then read as notes on the view. If the ink comes back, so does the tie. Deleting a layer deletes its notes.
 - **A drawing is always on one layer.** Moving it takes its notes along, and moving part of it splits that part off. When one copy moved a drawing and the other rubbed part of it out, merging puts all of it on the later copy's layer.
+- **Select picks what was drawn as one thing.** A tap picks the drawing, a second tap the one line, and a lasso the lines inside it. Drawings show only when picked: a list of them is one more panel for something people rarely need.
+- **The grouping can be put right.** *Split off* gives part of a drawing a new id, without its notes or slide. *Join* makes drawings on one layer into one: it takes the id of the earliest, all their notes and the latest slide.
 - **A note has no review status.** The view's covers it: two places to say "done" would disagree.

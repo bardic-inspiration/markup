@@ -27,6 +27,9 @@ export interface Press {
   draw(ctx: CanvasRenderingContext2D, px: number): void;
 }
 
+/** How far a press may wander, on screen, and still be a tap. */
+export const TAP = 5;
+
 /** Eraser radius on screen. */
 export const RUBBER = 11;
 
@@ -182,6 +185,11 @@ function grab(app: App, s: Sample): boolean {
   return !!b && s.x > b[0] - pad && s.x < b[2] + pad && s.y > b[1] - pad && s.y < b[3] + pad;
 }
 
+const wandered = (app: App, [x, y]: Vec2, to: Vec2) => Math.hypot(to[0] - x, to[1] - y) * app.zoom.scale >= TAP;
+
+const pickAt = (app: App, selected: Set<string>, at: Vec2) =>
+  app.canvas && edit.pick(app.project, app.canvas, selected, at, 6 / app.zoom.scale);
+
 class Lasso implements Press {
   private loop: Vec2[];
   private app: App;
@@ -198,16 +206,11 @@ class Lasso implements Press {
   up() {
     const c = this.app.canvas;
     if (!c) return;
-    this.app.selection = edit.lasso(this.app.project, c, this.loop);
-    if (!this.app.selection.size) {
-      // A tap, or a swipe across a line, picks what it touched.
-      const r = 6 / this.app.zoom.scale;
-      const [x, y] = this.loop[0];
-      const after = edit.erase(this.app.project, c.id, [x, y], r, true);
-      const left = new Set(edit.findCanvas(after, c.id)!.strokes.map((s) => s.id));
-      const hit = c.strokes.findLast((s) => !left.has(s.id));
-      if (hit) this.app.selection = new Set([hit.id]);
-    }
+    const [from] = this.loop;
+    const tap = this.loop.every((at) => !wandered(this.app, from, at));
+    const inside = tap ? new Set<string>() : edit.lasso(this.app.project, c, this.loop);
+    // A tap, or a swipe across a line, picks the drawing it touched.
+    this.app.selection = inside.size ? inside : (pickAt(this.app, new Set(), from) ?? inside);
     this.app.repaint();
     this.app.refresh();
   }
@@ -227,6 +230,7 @@ class Lasso implements Press {
 class Move implements Press {
   private from: Vec2;
   private by: Vec2 = [0, 0];
+  private dragged = false;
   private app: App;
   constructor(app: App, s: Sample) {
     this.app = app;
@@ -235,16 +239,25 @@ class Move implements Press {
   }
   move(samples: Sample[]) {
     const s = samples[samples.length - 1];
+    this.dragged ||= wandered(this.app, this.from, [s.x, s.y]);
+    if (!this.dragged) return;
     const next: Vec2 = [s.x - this.from[0], s.y - this.from[1]];
     const [dx, dy] = [next[0] - this.by[0], next[1] - this.by[1]];
     this.by = next;
     this.app.edit((p, id) => edit.moveStrokes(p, id, this.app.selection, dx, dy));
   }
   up() {
-    this.app.store.release(this.app.attached);
+    this.cancel();
+    if (this.dragged) return;
+    // A tap on what is selected picks within it.
+    const picked = pickAt(this.app, this.app.selection, this.from);
+    if (!picked) return;
+    this.app.selection = picked;
+    this.app.repaint();
+    this.app.refresh();
   }
   cancel() {
-    this.up();
+    this.app.store.release(this.app.attached);
   }
   draw() {}
 }

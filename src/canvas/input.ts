@@ -6,7 +6,7 @@
 import type { App } from "../app.ts";
 import { dolly, look, orbit, pan, walk, distance } from "../core/camera.ts";
 import type { Vec2 } from "../core/model.ts";
-import { type Press, press, type Sample } from "./tools.ts";
+import { type Press, press, type Sample, TAP } from "./tools.ts";
 import type { View } from "./view.ts";
 
 interface Down {
@@ -16,7 +16,6 @@ interface Down {
   time: number;
 }
 
-const TAP = 5;
 /** A second contact this soon after the first means "move the view", not "draw". */
 const PAIR_MS = 220;
 const HOLD_MS = 450;
