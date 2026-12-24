@@ -3,6 +3,7 @@
 import { type Bundle, type Files, text } from "../format.ts";
 import type { Canvas, Note, Stroke } from "../model.ts";
 import { notesOn } from "../notes.ts";
+import type { Sight } from "../place/index.ts";
 import { toDxf } from "./dxf.ts";
 import { toFdf } from "./fdf.ts";
 import { toPdf } from "./pdf.ts";
@@ -21,12 +22,14 @@ export const FORMATS = {
 } as const;
 export type Format = keyof typeof FORMATS;
 
-/** Pictures come from whoever can draw them. All return PNG bytes. */
+/** Pictures come from whoever can draw them, as PNG bytes, and so does what a view sees of the model. */
 export interface Raster {
   base(c: Canvas): Promise<Uint8Array>;
   ink(c: Canvas, strokes: Stroke[]): Promise<Uint8Array>;
   /** The ink and the notes over the view. */
   composite(c: Canvas, strokes: Stroke[], notes: Note[]): Promise<Uint8Array>;
+  /** What a canvas sees of the model, for placing its ink. Null when there is no model. */
+  sight(c: Canvas): Promise<Sight | null>;
 }
 
 export interface ExportRequest {
@@ -58,6 +61,7 @@ export async function exportProject({ project: p, assets }: Bundle, r: ExportReq
     ink: (c, strokes) => raster.ink(c, strokes),
     composite: (c, strokes, notes) =>
       keep(`${c.id} ${[...strokes, ...notes].map((x) => x.id).join()}`, () => raster.composite(c, strokes, notes)),
+    sight: (c) => raster.sight(c),
   };
 
   const files: Files = new Map();

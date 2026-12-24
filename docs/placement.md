@@ -27,7 +27,7 @@ On the library's 1,936 usable edges, a canvas takes 10 to 40 ms to read and thre
 
 ## In the app
 
-`App.places()` holds the result, for the ink shown in the model and the count in the title block. The work starts when the view is still, goes a canvas at a time, and waits while the pen is down. Until it is done, the last result shows. `Stage.sight` supplies the edges, and draws the depth picture only when `read` first asks for a depth; the picture isn't kept.
+`App.places()` holds the result, for the ink shown in the model and the count in the title block. The [JSON export](../schema/FORMAT.md#computed-places) calls `read` and `settle` itself, with the `Sight` its `Raster` supplies, so it needs no window and gives the same numbers. The work starts when the view is still, goes a canvas at a time, and waits while the pen is down. Until it is done, the last result shows. `Stage.sight` supplies the edges, and draws the depth picture only when `read` first asks for a depth; the picture isn't kept.
 
 Every canvas is read and settled, whatever its layers show, so hiding a layer never moves another drawing. What shows is chosen afterwards. How it looks is in the [design brief](design-brief.md#ink-in-the-model).
 

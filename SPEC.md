@@ -2,56 +2,9 @@
 
 What Markup will do and doesn't yet. Each section describes one piece of design in the present tense, as if built, and names the plan that builds it. The PR that builds a section moves it into [`docs/`](docs/README.md) and deletes it here.
 
-## Sketches in space
-
-*Plan: [#5](https://github.com/bardic-inspiration/markup/issues/5).*
-
-Someone sketches a new volume over three views of a model. Markup shows where those lines land in the model, so the next view can be drawn over them, and hands an agent working in Blender or three.js the ink, a few words about it, and the computed positions.
-
-The evidence is a spike: [its brief](https://github.com/bardic-inspiration/markup/blob/67c2925/spike/sketch-to-space/BRIEF.md), prototype and fixtures at commit `67c2925`. The branch never merges, so a task copies what it needs from there.
-
-**Three rules hold in every section:**
-
-- **Markup finds where ink is. The agent finds what it is.** No drawing turns into a person, a column or any other form.
-- **Ink is never shown at a guessed depth.** A drawing that nothing supports is *not placed*, and says so.
-- **Integrations stay as they are.** Blender is the only host. There is no new connector, dependency, export format or change to `src-tauri`, and `npm run check` can test every section without Blender, a review tool or a graphics card. `Why:` the owner asked for a lean surface that is easy to test.
-
-A decision marked `Why:` was the agent's call unless it names the owner, and can be reversed.
-
-### Places in the JSON export
-
-*Built by [#18](https://github.com/bardic-inspiration/markup/issues/18).*
-
-Each view in `markup.json` lists its drawings:
-
-```json
-"drawings": [{
-  "id": "s-4k1x9a",
-  "layer": "layer-building",
-  "strokes": ["s-4k1x9a", "s-0p2m7c"],
-  "notes": ["note-7qd01z"],
-  "bounds": [312, 180, 905, 640],
-  "computed": {
-    "how": "edges",
-    "support": 0.82,
-    "lines": [{ "stroke": "s-4k1x9a", "from": [-14.5, -5.3, 11.2], "to": [-14.5, 11.5, 11.2] }],
-    "plane": null,
-    "box": { "min": [-14.6, -5.4, 11.2], "max": [-6.0, 11.6, 17.0] }
-  }
-}]
-```
-
-- `computed` is null for a drawing that isn't placed. `plane` is `{ "point", "normal" }` for one that stands, lies flat or was put there by hand without lines.
-- `FORMAT.md` says it is worked out by Markup, where it can be wrong, and that the strokes are the source of truth.
-- The exporter gets what it needs through `Raster.sight(c): Promise<Sight | null>` and calls `read` and `settle`, so the dialog, the command line and Blender's connector give the same numbers.
-- Every view of the project is read, also those left out of the export, so a drawing's place doesn't depend on what was chosen.
-- `tests/check-exports.mjs` checks that the installed app's export of the library has placed drawings.
-
-`Why` lines and not every point: an agent needs the edges, and has the strokes for the rest.
-
 ## Open questions
 
-Nothing is built on these.
+Nothing is built on these. The first two are about [placing drawings in the model](docs/placement.md), which began as a spike: its brief, prototype and fixtures are at [commit `67c2925`](https://github.com/bardic-inspiration/markup/tree/67c2925/spike/sketch-to-space).
 
 - **What does the last line in View 11 mean?** In the spike's fixtures it carries the roof's edge 5.6 m on into the hill. Only the person who drew it knows. The tests leave it out.
 - **Does placement hold for other hands and models?** The tests cover a turned, a scaled and a shifted library, which are still one person's sketches of one building. New sketches go in `tests/fixtures/sketches/` as they come.

@@ -53,7 +53,7 @@ Other hosts can be added by speaking the [connector protocol](connectors/PROTOCO
 | Review PDF | Standard Ink and Line annotations with author, layer and status | No |
 | FDF | The same annotations alone, to import onto the original PDF | No |
 | DXF | Linework on layers. Plans are at true size and position. | No |
-| JSON | `markup.json`, strokes, cameras and images, for agents and scripts | Yes |
+| JSON | `markup.json`, strokes, cameras, images and where drawings are in the model, for agents and scripts | Yes |
 
 The JSON export explains itself: it carries [a format description](schema/FORMAT.md) and [a JSON Schema](schema/markup-0.2.schema.json). The description says in what order to model from the sketches, and how to set up each view's camera in Blender or three.js.
 
