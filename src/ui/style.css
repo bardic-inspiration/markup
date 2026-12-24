@@ -182,6 +182,7 @@ input[type="range"].line { background: linear-gradient(#000, #000) center / 100%
 .title .name { height: 32px; font-size: 21px; font-weight: 500; letter-spacing: -0.015em; }
 .title .caption { height: 26px; color: var(--quiet); }
 .title .caption:focus { color: var(--ink); }
+.title .placed { margin: 4px 16px 0; color: var(--quiet); font-variant-numeric: tabular-nums; }
 .title .remove { position: absolute; top: 13px; right: 8px; background: var(--card); opacity: 0; }
 .title:is(:hover, :focus-within) .remove { opacity: 1; }
 .cells { display: flex; justify-content: space-between; height: 42px; margin-top: 8px; border-top: 1px solid var(--hair); }

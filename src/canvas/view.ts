@@ -71,6 +71,7 @@ export class View {
     const c = app.canvas;
     const flat = app.sheet !== null;
     this.scene.style.visibility = flat && app.mode === "draw" ? "hidden" : "visible";
+    app.layInk();
     if (!flat || app.mode === "camera") app.stage.show(app.shot());
     if (c) this.paintCanvas(c);
     else this.paintSketch(false);
@@ -110,7 +111,7 @@ export class View {
       drawStrokes(ink, stacked(app.project, twin));
       ink.restore();
     }
-    drawStrokes(ink, stacked(app.project, c));
+    drawStrokes(ink, app.flatInk(c));
     if (app.mode === "draw") drawNotes(ink, c.size, shownNotes(app.project, c), app.note?.note.id);
     ink.restore();
 
@@ -173,9 +174,10 @@ export class View {
     frames.sort((a, b) => a.area - b.area);
     // Each film carries its ink, as far as a moving view can afford. Standing in a view, only its own ink matters.
     let left = app.attached ? 0 : MOVING_INK;
+    const flat = new Map(frames.map((f) => [f, app.flatInk(f.canvas)]));
     const inked = new Set(
       [...frames].reverse().flatMap((f) => {
-        left -= f.canvas.strokes.length;
+        left -= flat.get(f)!.length;
         return (left >= 0 && f.area > 1200 && f.strength > 0.2) || f.canvas.id === app.hover ? [f] : [];
       }),
     );
@@ -187,7 +189,7 @@ export class View {
         if (inked.has(f)) {
           ink.save();
           ink.globalAlpha = on ? 1 : f.strength;
-          drawWarped(ink, stacked(app.project, f.canvas), warp(f.canvas.size, f.corners));
+          drawWarped(ink, flat.get(f)!, warp(f.canvas.size, f.corners));
           ink.restore();
         }
       }

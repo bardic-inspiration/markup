@@ -46,8 +46,11 @@ import {
   type Project,
   type Sheet,
   stacked,
+  type Stroke,
   type Vec2,
 } from "./core/model.ts";
+import { type Place } from "./core/place/index.ts";
+import { placedInk, Places, tally } from "./core/place/keep.ts";
 import { Store } from "./core/store.ts";
 import { Contents, serialOf, SheetView } from "./scene/contents.ts";
 import { extension, MODEL_TYPES, usualUp } from "./scene/models.ts";
@@ -117,6 +120,8 @@ export class App {
   tool: ToolName = "pen";
   ruler = false;
   guides = false;
+  /** Whether placed ink shows in the model. */
+  inkInModel = true;
   eraseWhole = false;
   pen: { color: string; width: number; line: Linetype };
   author: Author;
@@ -127,6 +132,8 @@ export class App {
   /** An older canvas very close to the new one, offered instead of it. */
   offer: string | null = null;
   busy = 0;
+  /** A line is being drawn, or something dragged. */
+  pressing = false;
 
   /** The connected host, and whether our view follows its camera. */
   link: { source: string; last: HostCamera | null; follow: boolean } | null = null;
@@ -141,6 +148,7 @@ export class App {
   private stillTimer = 0;
   private flight = 0;
   private depths = new Map<string, { key: string; depth: number }>();
+  private placing = this.newPlacing();
   private lines: { key: string; lines: Path2D; hatch: Path2D } | null = null;
 
   constructor(shell: Shell, stage: Stage, config: Config) {
@@ -189,6 +197,10 @@ export class App {
 
   private newContents() {
     return new Contents(this.stage, this.assets, (problem) => this.prompts.say(problem));
+  }
+
+  private newPlacing() {
+    return new Places((c) => this.stage.sight(c.pose, c.size));
   }
 
   private async during<T>(work: () => Promise<T>): Promise<T | undefined> {
@@ -285,6 +297,53 @@ export class App {
         .sharpen(this.contents.painter, s, visible, scale * devicePixelRatio, this.repaint)
         .catch((e) => this.prompts.say(explain(e)));
     }
+    this.stillTimer = window.setTimeout(this.locate);
+  }
+
+  /* Ink in the model */
+
+  /** Works out where drawings are, a canvas at a time, so a pen or a moving view can come between. */
+  private locate = () => {
+    const before = this.placing.found;
+    // It would hold up the line being drawn.
+    const due = this.pressing || this.placing.step(this.project, this.contents.version);
+    if (due) this.stillTimer = window.setTimeout(this.locate, this.pressing ? STILL_MS : 0);
+    if (this.placing.found !== before) this.changed();
+  };
+
+  /** Where drawings are in the model, as last worked out. Those missing aren't placed. */
+  places(): Map<string, Place> {
+    return this.placing.found;
+  }
+
+  /** How many of the open view's drawings are placed. Null where there is nothing to say. */
+  tally() {
+    const c = this.canvas;
+    if (!c || c.base || !this.hasModels) return null;
+    const t = tally(this.project, this.places(), c);
+    return t.all ? t : null;
+  }
+
+  toggleInk() {
+    this.inkInModel = !this.inkInModel;
+    this.changed();
+  }
+
+  private laid: { key: unknown[]; strokes: Set<string> } = { key: [], strokes: new Set() };
+  /** Hands the stage the ink to show in the model. What you are drawing on shows its own. */
+  layInk() {
+    const except = this.mode === "draw" ? this.attached : null;
+    const { canvases, layers } = this.project;
+    const key = [this.places(), canvases, this.inkInModel, except, layers.map((l) => l.id + l.visible).join()];
+    if (key.every((v, i) => v === this.laid.key[i])) return;
+    const ink = this.inkInModel && this.hasModels ? placedInk(this.project, this.places(), except) : [];
+    this.laid = { key, strokes: new Set(ink.map((s) => s.id)) };
+    this.stage.setInk(ink);
+  }
+
+  /** A canvas's ink that shows, but for what shows in the model. */
+  flatInk(c: Canvas): Stroke[] {
+    return stacked(this.project, c).filter((s) => !this.laid.strokes.has(s.id));
   }
 
   /** The camera and canvas size being drawn. On a canvas it is the canvas's own, zoomed; otherwise the window's. */
@@ -678,6 +737,7 @@ export class App {
     this.sheetView.clear();
     this.assets = bundle.assets;
     this.contents = this.newContents();
+    this.placing = this.newPlacing();
     this.path = path;
     this.attached = null;
     this.fresh = null;

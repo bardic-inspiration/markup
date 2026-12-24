@@ -18,22 +18,6 @@ The evidence is a spike: [its brief](https://github.com/bardic-inspiration/marku
 
 A decision marked `Why:` was the agent's call unless it names the owner, and can be reversed.
 
-### Ink in the model
-
-*Built by [#15](https://github.com/bardic-inspiration/markup/issues/15).*
-
-Placed ink shows as lines in the model, in the drawing's colors, thinner behind the model and faint.
-
-- **In draw mode** you see what the *other* views placed, under the canvas you are drawing on. That is how one view guides the next.
-- **In camera mode** you see all of it. A film then carries only the ink that isn't placed, so each stroke shows once.
-- **A toggle**, "Ink in the model (`I`)", in both modes. It is on by default and not saved in the project.
-- **The title block** says how many drawings of this view are placed, as "3 of 4 in the model". Its tooltip says what helps: start a line on an edge of the model, or draw the same thing from another view.
-
-`App.places()` holds the result. It is worked out when the view is still, as the sketch wireframe is, by the same `read` and `settle` everything else calls. Each canvas's reading is kept until its strokes, its pose or the model change; its depth picture isn't kept. `Stage.sight(pose, size): Sight` comes from `survey` and `sharpEnds`. The prototype took 7 to 9 ms per drawing.
-
-- **Not changing:** exported pictures and previews show a view's own ink and nothing from others.
-- **Left out:** a second pane beside the canvas, as in the prototype. `Why:` Tab already swaps between the two, and two live 3D views would halve both.
-
 ### Moving a drawing nearer or farther
 
 *Built by [#16](https://github.com/bardic-inspiration/markup/issues/16).*

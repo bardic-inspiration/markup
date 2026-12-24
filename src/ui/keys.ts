@@ -26,6 +26,7 @@ export function bindKeys(app: App, ui: Ui) {
     PageUp: () => app.step(-1),
     PageDown: () => app.step(1),
     "0": () => app.fit(),
+    i: () => app.toggleInk(),
     "?": () => shortcuts(),
   };
   const drawing: Record<string, () => unknown> = {
@@ -82,7 +83,7 @@ export function bindKeys(app: App, ui: Ui) {
     // Inside an open panel, Tab moves between its controls.
     if (e.key === "Tab" && (ui.isOpen || document.activeElement?.closest("#ui"))) return;
     const ink = /^[1-9]$/.test(e.key) && app.mode === "draw" ? app.project.palette[Number(e.key) - 1] : null;
-    const act = ink ? () => app.setPen({ color: ink }) : (anywhere[e.key] ?? (app.mode === "draw" ? drawing[e.key.toLowerCase()] ?? drawing[e.key] : undefined));
+    const act = ink ? () => app.setPen({ color: ink }) : (anywhere[e.key] ?? anywhere[e.key.toLowerCase()] ?? (app.mode === "draw" ? drawing[e.key.toLowerCase()] ?? drawing[e.key] : undefined));
     if (!act) return;
     e.preventDefault();
     if (e.repeat && !"[]".includes(e.key)) return;
