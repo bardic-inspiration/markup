@@ -18,64 +18,11 @@ The evidence is a spike: [its brief](https://github.com/bardic-inspiration/marku
 
 A decision marked `Why:` was the agent's call unless it names the owner, and can be reversed.
 
-### Placing lines
-
-*Built by [#12](https://github.com/bardic-inspiration/markup/issues/12).*
-
-Lines of a building can be placed without knowing what they are: they start on edges that already exist, and they run in the building's directions. `src/core/place/` does it, with no DOM and no three.js.
-
-```ts
-/** What a canvas sees of the model. The scene supplies it; tests compute it. */
-export interface Sight {
-  /** Sharp edges of all models: six numbers each, world space. The same array for every canvas. */
-  edges: Float32Array;
-  /** Distance along the view axis to the model at a canvas pixel. Infinity where there is none. */
-  depth(x: number, y: number): number;
-}
-
-export interface Place {
-  drawing: string;
-  canvas: string;
-  /** What fixed it: edges of the model, other views, the ground, or a person. */
-  how: "edges" | "views" | "ground" | "hand";
-  /** 0 to 1. Below 0.3 a drawing isn't placed. */
-  support: number;
-  /** Every point of every stroke, in the world. */
-  strokes: { id: string; points: Vec3[] }[];
-  /** The straight lines found, where there are any. */
-  lines: { stroke: string; from: Vec3; to: Vec3 }[];
-  box: Box3;
-}
-
-/** The slow part, for one canvas. Keep it until the canvas's ink or the model changes. */
-export function read(p: Project, c: Canvas, sight: Sight): Reading;
-/** The quick part: settles all canvases together. Drawings missing from the map aren't placed. */
-export function settle(p: Project, readings: Reading[]): Map<string, Place>;
-```
-
-The method is the prototype's `wire.js`, described in section 4 of the spike's brief: split into straight runs, give each run a direction, join corners within one drawing, solve the shape, let corners vote for a distance, then let views settle together. Four things differ:
-
-| | Prototype | Here | Why |
-|---|---|---|---|
-| Directions | World axes | Up, and the strongest right-angled pair of level directions among the model's edges, by length. World axes when that pair holds under a fifth of the level edge length. | With the model turned 30°, world axes read 3 of 6 drawings as lines and placed 5 of 12 pieces. The model's own directions gave the unturned result to the centimeter. The pair holds 67% in the library and 46% in the chair. |
-| Lengths in space | Meters | Shares of the model's diagonal: 1.5 m becomes 1/75 of it, 14 m becomes 1/8, and so on from the library's 112 m | At 1:100 the prototype finds none of the library's 1,936 edges, and none in the chair. Shares gave the same result at 1:100, 1:1 and in millimeters. |
-| Lengths on the canvas | Pixels | Pixels of a canvas 1600 wide, scaled to the canvas | Canvases are as wide as the window or image they came from. |
-| Camera | Its own | `src/core/camera.ts`, which has lens shift | The prototype ignores shift. |
-
-- Drawings support each other across views only if they can be seen together: never two options of one group.
-- Only canvases without a sheet take part, and only when the project has a model. A canvas with a parallel camera isn't placed until [parallel views](#parallel-views) are built.
-- `tests/fixtures/sketches/` holds the spike's three fixture files as they are. The tests load `examples/library.markup/bases/library.glb` through `src/scene/models.ts`, which works in Node, and work out depth by hand as the spike's `check.mjs` does. The packed `model.json` isn't copied.
-
-Known limits, for `docs/placement.md`: one pair of level directions, so a wing at another angle isn't placed. Curves aren't placed. Little-drawn fragments can be meters off. The thresholds were tuned on one person's sketches of one model.
-
-- **Not changing:** `src/core/guides.ts` keeps to the world axes. `Why:` guides help the hand and must not jump when a model is replaced.
-- **Makes false:** `docs/design-brief.md` 14, answer 6, only in part: objects a sketch touches still aren't named, but the model's edges place the ink.
-
 ### Standing drawings and hand distances
 
 *Built by [#13](https://github.com/bardic-inspiration/markup/issues/13).*
 
-What the lines can't place:
+What [the lines](docs/placement.md) can't place. `Place.how` gains `"ground"` for a drawing that stands or lies on the model, and `"hand"` for one with a distance.
 
 - **Standing.** A drawing at least 0.62 times as tall as it is wide, whose lowest point meets a level surface, stands there: all its ink on one upright plane that faces the eye. The surface is read from `Sight.depth`, so no height map of the model is needed: level means a normal within 37° of up, within 9 pixels of the point. Where the point is on the face of a low step, it is the level surface up to 44 pixels above or below, at a distance within 15%. On the spike's fixtures this finds the ground for 16 of the 18 upright drawings, within 0.4 m of the prototype. The other two run off the bottom of the canvas and are not placed.
 - **Looking down.** When the view axis is within 37° of straight down, the drawing lies on the level surface under its middle instead.
@@ -88,7 +35,7 @@ A hand distance belongs to the drawing and is saved with it. Computed places are
 
 *Built by [#14](https://github.com/bardic-inspiration/markup/issues/14).*
 
-In a parallel view the sight lines never meet, so a drawing's one unknown is how far along them it lies, not its scale. Corners vote for an offset where they vote for a factor in perspective, and moving a drawing by hand doesn't change its size. Everything else is the same, plans and shifted views included.
+A canvas with a parallel camera takes part in [placement](docs/placement.md) too. Its sight lines never meet, so a drawing's one unknown is how far along them it lies, not its scale. Corners vote for an offset where they vote for a factor in perspective, and moving a drawing by hand doesn't change its size. Everything else is the same, plans and shifted views included.
 
 ### Ink in the model
 
