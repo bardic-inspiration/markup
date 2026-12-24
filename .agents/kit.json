@@ -1,0 +1,8 @@
+{
+  "$schema": "https://raw.githubusercontent.com/bardic-inspiration/agent-kit/main/docs/policy.schema.json",
+  "setup": "npm ci",
+  "checks": "npm run check",
+  "quickChecks": "npm run typecheck",
+  "docs": { "except": ["schema/**", "examples/**"] },
+  "requiredChecks": ["gate", "windows", "kit / pr"]
+}
