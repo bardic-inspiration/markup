@@ -7,6 +7,7 @@ import type { App } from "../app.ts";
 import { dolly, look, orbit, pan, walk, distance } from "../core/camera.ts";
 import type { Vec2 } from "../core/model.ts";
 import { type Press, press, type Sample, TAP } from "./tools.ts";
+import { shownNoteAt } from "./notes.ts";
 import { onPlane } from "./nudge.ts";
 import type { View } from "./view.ts";
 
@@ -204,8 +205,10 @@ export class Input {
 
   private hover(at: Vec2) {
     const plane = onPlane(this.app, at);
-    const id = plane ? null : this.app.frameAt(...at);
-    this.el.style.cursor = plane ? "grab" : id ? "pointer" : "";
+    const note = !plane && shownNoteAt(this.app.modelNotes(), at) !== null;
+    // Over a note, the frame behind it stays as it is: a tap there goes to the note's view.
+    const id = plane || note ? null : this.app.frameAt(...at);
+    this.el.style.cursor = plane ? "grab" : note || id ? "pointer" : "";
     if (id === this.app.hover) return;
     this.app.hover = id;
     this.app.repaint();
