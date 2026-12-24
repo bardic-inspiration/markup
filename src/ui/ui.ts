@@ -6,6 +6,7 @@ import * as edit from "../core/edit.ts";
 import { isEmpty, type Layer, type LayerKind, LINETYPES, type Model, newId, STATUSES, type Status, type Vec2 } from "../core/model.ts";
 import { outlines, pathData } from "../ink/outline.ts";
 import { h, ICONS, MARK, svg } from "./dom.ts";
+import { NoteField } from "./field.ts";
 import { exportDialog, openDialog, preferences, shortcuts } from "./dialogs.ts";
 
 /** Projects that come with the app. Their files are packed by vite.config.ts. */
@@ -56,6 +57,12 @@ export class Ui implements Prompts {
         this.due = 0;
         this.render();
       });
+    };
+    const field = new NoteField(app, root);
+    const repaint = app.repaint;
+    app.repaint = () => {
+      repaint();
+      field.place();
     };
     this.start.append(...this.renderStart());
     root.append(this.start, this.top, this.bottom, this.toast, this.progress);
@@ -129,7 +136,7 @@ export class Ui implements Prompts {
     this.progress.classList.toggle("on", this.app.busy > 0);
     const c = this.app.canvas;
     const blank = this.app.sheet?.kind === "blank" && this.app.project.canvases.length === 1 && (!c || isEmpty(c));
-    this.start.hidden = !(blank && this.app.mode === "draw");
+    this.start.hidden = !(blank && this.app.mode === "draw" && !this.app.note);
     if (c && blank) {
       const { scale, x, y } = this.app.zoom;
       const [w, tall] = [c.size[0] * scale, c.size[1] * scale];
@@ -219,7 +226,7 @@ export class Ui implements Prompts {
       h("div", { className: "side left" }, app.link && this.hostChip()),
       h("div", { className: "middle" },
         offer && h("button", { className: "offer card", onclick: () => app.takeOffer() }, `Add to ${offer.name} instead`),
-        app.selection.size > 0 && draw && this.selectionBar(),
+        app.note ? this.noteBar() : app.selection.size > 0 && draw && this.selectionBar(),
         h("div", { className: "bar", role: "toolbar", "aria-label": "Tools" },
           h("div", { className: "card" },
             h("button", { className: "mode", "aria-pressed": String(draw), title: "Draw mode (Tab)", onclick: () => app.draw() },
@@ -263,6 +270,7 @@ export class Ui implements Prompts {
         this.panel === "erase" && h("div", { className: this.panelClass(), role: "group", "aria-label": "Erase" }, this.erasePanel()),
       ),
       this.button("Select (S)", ICONS.select, app.tool === "select", pick("select")),
+      this.button("Note (N)", ICONS.note, app.tool === "note", pick("note")),
       this.button("Straightedge (L, or hold Shift)", ICONS.ruler, app.ruler, () => {
         app.ruler = !app.ruler;
         app.tool = "pen";
@@ -296,6 +304,12 @@ export class Ui implements Prompts {
         h("div", { className: "grid around" },
           LOOK.map(([v, label]) => h("button", { className: "cell", style: `grid-area:${v}`, onclick: () => { this.open(null); app.standard(v); } }, label))))),
     ];
+  }
+
+  private noteBar() {
+    return h("div", { className: "chosen card" },
+      // Taking focus would close the note, keeping it, before the click arrived.
+      h("button", { className: "plain", onpointerdown: (e: Event) => e.preventDefault(), onclick: () => this.app.removeNote() }, "Delete"));
   }
 
   private selectionBar() {

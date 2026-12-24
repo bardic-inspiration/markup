@@ -74,8 +74,13 @@ export class Input {
   }
 
   private down = (e: PointerEvent) => {
-    (document.activeElement as HTMLElement | null)?.blur();
+    // A press that closes a note does nothing else. Moving the view leaves the note open.
+    const writing = this.app.note !== null;
+    const middle = e.button === 1 || this.space;
+    if (!(writing && middle)) (document.activeElement as HTMLElement | null)?.blur();
     this.el.setPointerCapture(e.pointerId);
+    // Keeps the browser from taking focus off an open note.
+    if (this.app.note) e.preventDefault();
     const at: Vec2 = [e.clientX, e.clientY];
     const first = [...this.downs.values()][0];
     this.downs.set(e.pointerId, { id: e.pointerId, at, start: at, time: e.timeStamp });
@@ -91,11 +96,13 @@ export class Input {
     }
     if (this.downs.size > 1) return;
 
-    const middle = e.button === 1 || this.space;
     this.real = false;
     if (this.app.mode === "draw") {
       if (middle) this.what = "slide";
-      else {
+      else if (writing) {
+        this.app.closeNote();
+        this.what = null;
+      } else {
         this.what = "tool";
         const side = e.button === 2 || e.button === 5;
         this.setPress(press(this.app, this.sample(e), { erase: side, ruler: e.shiftKey }));

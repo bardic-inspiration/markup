@@ -18,23 +18,6 @@ The evidence is a spike: [its brief](https://github.com/bardic-inspiration/marku
 
 A decision marked `Why:` was the agent's call unless it names the owner, and can be reversed.
 
-### Notes
-
-*Built by [#9](https://github.com/bardic-inspiration/markup/issues/9).*
-
-A note is a few typed words pinned to the canvas, usually about a drawing. "Volume, roof, plinth" told an agent more than any reading of the shapes did.
-
-- **Making one.** The Note tool (`N`) sits in the bar beside Select. A tap sets the pin and opens a text field there. Enter or a tap elsewhere keeps it, Shift+Enter starts a line, Escape leaves things as they were. An empty note isn't kept.
-- **What it is about.** The nearest visible drawing within 2.5% of the canvas width of the pin, and the note goes on that drawing's layer. With none that near, it is about the view and goes on the active layer. While a note is open, its drawing has the selection's dashed box around it.
-- **Changing it.** A tap on a note, with Note or Select, opens it. Dragging its pin moves it and ties it to whatever it lands beside. Its bar has Delete.
-- **How it looks.** Black Host Grotesk with a white halo, up and to the right of a small black dot, or on the side with room. No card and no color. Lines break at 32 characters, by `noteLines(text)` in `src/core/notes.ts`, which every renderer uses. `Why:` a fixed break needs no text measuring, so a picture, an SVG and the screen agree.
-- **Size.** 15 screen pixels when made, stored in canvas pixels as a lineweight is.
-
-One undo step makes, edits, moves or deletes a note. Notes hide with their layer. They work the same on sheets.
-
-- **Not changing:** captions, and handwriting, which stays ink.
-- **Makes false:** `docs/design-brief.md` 5.6, "The app doesn't collect the meaning of a sketch." Notes collect it in the author's own words, and the app still doesn't interpret them.
-
 ### Notes in pictures
 
 *Built by [#10](https://github.com/bardic-inspiration/markup/issues/10).*

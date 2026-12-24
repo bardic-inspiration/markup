@@ -21,6 +21,7 @@ Markup opens on a blank sheet. Draw, or drop in an image, PDF, model or project.
 - **Draw and Camera** (Tab) are the two modes. In Camera you move around; Draw starts a new canvas from exactly there. Blue frames are canvases already in the scene: tap one to go back to it.
 - **The pen** has color, lineweight and linetype behind one button. Weights are screen pixels, so the line under your hand is the same at any zoom.
 - **Select** (S) takes a whole drawing, the lines made as one thing, with a tap, and one line with a second tap. A lasso takes the lines inside it. Drag what is selected to move it. *Split off* makes part of a drawing one of its own, and *Join* makes drawings on one layer into one.
+- **Note** (N) pins a few typed words to the canvas: tap, type, and press Enter. Shift+Enter starts a line, Escape leaves things as they were. A note is about the drawing beside its pin, or else about the view. Tap a note to change or delete it, and drag its pin to move it.
 - **Layers** run through the whole project. A *topic* shows with the others, an *option* is one of several alternatives, and a *round* is everything from one review.
 - **Arctic and Sketch** are two ways to see a model: a white card model in studio light, or a drawing in the same ink as your lines, with hatched shade.
 - **The title block** holds the view's name, an optional caption and its review status.

@@ -26,6 +26,7 @@ import { exportProject } from "./core/export/index.ts";
 import { slug } from "./core/export/select.ts";
 import { allIds, type Bundle, type Files, folderFiles, readZip, withRemovals } from "./core/format.ts";
 import { merge } from "./core/merge.ts";
+import { about } from "./core/notes.ts";
 import {
   type Author,
   type Canvas,
@@ -38,6 +39,7 @@ import {
   newCanvas,
   newId,
   newProject,
+  type Note,
   now,
   paperScale,
   type Pose,
@@ -64,6 +66,18 @@ export interface Prompts {
   ask(title: string, body: string, buttons: { value: string; label: string }[]): Promise<string | null>;
   say(message: string): void;
 }
+
+/** The note being typed. */
+export interface OpenNote {
+  canvas: string;
+  /** Not in the project yet. */
+  unmade: boolean;
+  /** As it will be kept. The field writes its text here. */
+  note: Note;
+}
+
+/** Text height of a new note, in screen pixels. */
+const NOTE_SIZE = 15;
 
 /** How long a view has to be still before the slow, good drawing starts. */
 const STILL_MS = 110;
@@ -108,6 +122,7 @@ export class App {
   author: Author;
   layer = "";
   selection = new Set<string>();
+  note: OpenNote | null = null;
   hover: string | null = null;
   /** An older canvas very close to the new one, offered instead of it. */
   offer: string | null = null;
@@ -203,6 +218,12 @@ export class App {
     if (!p.layers.some((l) => l.id === this.layer)) this.layer = p.layers[p.layers.length - 1].id;
     const ids = new Set(this.canvas?.strokes.map((s) => s.id));
     this.selection = new Set([...this.selection].filter((id) => ids.has(id)));
+    // A note that was taken away while open closes.
+    const open = this.note;
+    if (open) {
+      const c = edit.findCanvas(p, open.canvas);
+      if (!c || (!open.unmade && !c.notes.some((n) => n.id === open.note.id))) this.note = null;
+    }
     this.syncContents();
     this.changed();
   }
@@ -499,6 +520,7 @@ export class App {
 
   /** A new canvas nobody drew or wrote on is dropped on the way out. */
   private leaveCanvas() {
+    this.closeNote();
     const c = this.canvas;
     this.setOffer(null);
     this.selection = new Set();
@@ -511,13 +533,69 @@ export class App {
 
   /** The first stroke settles where it belongs. */
   onStroke() {
+    this.settle(this.activeLayer);
+  }
+
+  /** Something is about to be added to a layer: show it, and remember who added it. */
+  private settle(layer: Layer) {
     if (this.offer) this.setOffer(null);
-    if (!this.activeLayer.visible) this.show((p) => edit.showLayer(p, this.activeLayer.id, true));
+    if (!layer.visible) this.show((p) => edit.showLayer(p, layer.id, true));
     if (this.author.name) {
       const a = this.author;
       const known = this.project.authors.find((x) => x.id === a.id);
       if (known?.name !== a.name || known.color !== a.color) this.show((p) => edit.upsertAuthor(p, a));
     }
+  }
+
+  /* Notes */
+
+  /** Opens a note for typing: one that is there, or a new one pinned at `at`. */
+  openNote(at: Vec2, existing?: Note) {
+    const c = this.canvas;
+    if (!c) return;
+    const round = (v: number, to: number) => Math.round(v * to) / to;
+    const pin: Vec2 = [round(at[0], 100), round(at[1], 100)];
+    this.selection = new Set();
+    this.note = {
+      canvas: c.id,
+      unmade: !existing,
+      note: existing
+        ? { ...existing }
+        : {
+            id: newId("note"),
+            author: this.author.name ? this.author.id : "",
+            time: now(),
+            text: "",
+            at: pin,
+            // As large on screen as any other new note, whatever the zoom.
+            size: round(NOTE_SIZE / this.zoom.scale, 1000),
+            ...about(this.project, c, pin, this.activeLayer.id),
+          },
+    };
+    this.changed();
+  }
+
+  /** Closes the open note. Keeping it is one undo step; an empty one isn't kept. */
+  closeNote(keep = true) {
+    const open = this.note;
+    if (!open) return;
+    this.note = null;
+    const { canvas, unmade, note } = open;
+    if (keep && !unmade) this.store.apply((p) => edit.setNote(p, canvas, note.id, note.text), canvas);
+    else if (keep && note.text.trim()) {
+      const layer = this.project.layers.find((l) => l.id === note.layer);
+      if (layer) this.settle(layer);
+      this.store.apply((p) => edit.addNote(p, canvas, note), canvas);
+    }
+    this.changed();
+  }
+
+  removeNote() {
+    const open = this.note;
+    if (!open) return;
+    this.note = null;
+    if (!open.unmade) this.store.apply((p) => edit.removeNote(p, open.canvas, open.note.id), open.canvas);
+    this.changed();
   }
 
   removeCurrent() {
@@ -603,6 +681,7 @@ export class App {
     this.path = path;
     this.attached = null;
     this.fresh = null;
+    this.note = null;
     this.lines = null;
     this.depths.clear();
     this.savedIds = path ? allIds(bundle.project) : new Set();
@@ -639,6 +718,7 @@ export class App {
   }
 
   private async mayDiscard(): Promise<boolean> {
+    this.closeNote();
     if (!this.unsaved) return true;
     const choice = await this.prompts.ask(`Save changes to ${this.project.name}?`, "Otherwise they are lost.", [
       { value: "save", label: "Save" },
@@ -650,7 +730,13 @@ export class App {
   }
 
   watchClose() {
-    this.shell.onClose(() => this.unsaved, () => this.mayDiscard());
+    this.shell.onClose(
+      () => {
+        this.closeNote();
+        return this.unsaved;
+      },
+      () => this.mayDiscard(),
+    );
   }
 
   async newFile() {
@@ -669,6 +755,7 @@ export class App {
 
   /** Open whatever was picked, dropped, or named on the command line. */
   async open(items: Opened[]) {
+    this.closeNote();
     for (const item of items) {
       await this.during(async () => {
         if ("project" in item) await this.openProject(await this.shell.readProject(item.project), item.project);
@@ -680,6 +767,7 @@ export class App {
 
   /** One of the projects that come with the app. It has no path, so saving asks where to. */
   async openExample(name: string) {
+    this.closeNote();
     await this.during(async () => {
       const found = await fetch(`examples/${name}.markup.zip`);
       if (!found.ok) throw new Error("This example is missing. Reinstalling Markup brings it back.");
@@ -765,6 +853,7 @@ export class App {
   private async addModel(name: string, stored: string, bytes: Uint8Array, replaces?: Model) {
     const model: Model = { id: newId("model"), kind: "model", name, file: stored, up_axis: usualUp(stored) };
     await this.contents.load(model, bytes);
+    this.closeNote();
     this.assets.set(stored, bytes);
     this.store.apply((p) => {
       const rest = replaces ? { ...p, bases: p.bases.filter((b) => b.id !== replaces.id) } : p;
