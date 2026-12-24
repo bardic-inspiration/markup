@@ -1,0 +1,35 @@
+# The merge gate: one command, the same here and locally (AGENTS.md "Commands"). A docs-only PR
+# skips the checks, but the job still runs, because a required check that never reports blocks forever.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  classify:
+    uses: bardic-inspiration/agent-kit/.github/workflows/classify.yml@main
+
+  gate:
+    needs: classify
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - if: needs.classify.outputs.docs-only != 'true'
+        uses: actions/setup-node@v6
+        with: { node-version: 22, cache: npm }
+      - if: needs.classify.outputs.docs-only != 'true'
+        run: npm ci
+      - if: needs.classify.outputs.docs-only != 'true'
+        run: npm run check

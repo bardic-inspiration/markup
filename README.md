@@ -72,10 +72,10 @@ It runs without a window, prints the files it wrote, and exits with 1 if somethi
 You need Node 22 and Rust. Node is only a build tool; the app doesn't use it.
 
 ```
-npm install
+npm ci
 npm run app         # the desktop app, reloading as you edit
 npm run dev         # the same page in a browser, without files or connectors
-npm test
+npm run check       # tests, types and build, as CI runs them
 npm run app:build   # the installer
 npm run examples    # rebuild the example projects
 ```

@@ -1,3 +1,4 @@
+# The Windows installer and Blender add-on, tested as installed. The README links here for downloads.
 name: Build
 
 on:
@@ -14,17 +15,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
+  classify:
+    uses: bardic-inspiration/agent-kit/.github/workflows/classify.yml@main
 
+  # Skipped on a docs-only PR, which GitHub counts as passed. Every push builds, so that the latest run
+  # on main always has an installer to download.
   windows:
+    needs: classify
+    if: ${{ !cancelled() && needs.classify.outputs.docs-only != 'true' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v6
