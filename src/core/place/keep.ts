@@ -1,5 +1,6 @@
 /** Keeps the places of a project's drawings up to date as it changes, and says which of them show. */
 
+import { setSlide } from "../edit.ts";
 import type { Canvas, Project, Stroke, Vec3 } from "../model.ts";
 import { type Place, read, type Reading, settle, type Sight } from "./index.ts";
 
@@ -38,6 +39,26 @@ export class Places {
     this.settled = all;
     this.found = settle(p, readings);
     return true;
+  }
+
+  /** Does all the work that is due at once. */
+  finish(p: Project, model: number): void {
+    while (this.step(p, model));
+  }
+
+  /** Whether a canvas, as last read, can place anything. */
+  canPlace(canvas: string): boolean {
+    return !!this.readings.get(canvas)?.reading.seen;
+  }
+
+  /**
+   * What would be placed with a drawing this far away, or where Markup works it out to be when
+   * `distance` is null. Reads no canvas, so it needs `finish` first.
+   */
+  tried(p: Project, canvas: string, drawing: string, distance: number | null): Map<string, Place> {
+    // Of two slides the later counts, so this one is dated now.
+    const slid = setSlide(p, canvas, { id: drawing, distance, author: "", time: new Date().toISOString() });
+    return settle(slid, p.canvases.map((c) => this.readings.get(c.id)!.reading));
   }
 }
 

@@ -7,6 +7,7 @@ import type { App } from "../app.ts";
 import { dolly, look, orbit, pan, walk, distance } from "../core/camera.ts";
 import type { Vec2 } from "../core/model.ts";
 import { type Press, press, type Sample, TAP } from "./tools.ts";
+import { onPlane } from "./nudge.ts";
 import type { View } from "./view.ts";
 
 interface Down {
@@ -23,7 +24,7 @@ const HOLD_MS = 450;
 export class Input {
   private downs = new Map<number, Down>();
   private press: Press | null = null;
-  private what: "tool" | "turn" | "slide" | "pair" | null = null;
+  private what: "tool" | "turn" | "slide" | "pair" | "nudge" | null = null;
   private real = false;
   private held = new Set<string>();
   private walking = 0;
@@ -91,6 +92,7 @@ export class Input {
       if (this.what === "tool" && e.timeStamp - first.time > PAIR_MS) return;
       this.press?.cancel();
       this.setPress(null);
+      this.app.dropNudge(false);
       this.what = "pair";
       return;
     }
@@ -110,6 +112,10 @@ export class Input {
       return;
     }
     this.what = middle || e.button === 2 || e.shiftKey ? "slide" : "turn";
+    if (this.what === "turn" && onPlane(this.app, at)) {
+      this.what = "nudge";
+      return;
+    }
     // Holding still over a frame shows what is on it.
     this.holdTimer = window.setTimeout(() => {
       this.app.hover = this.app.frameAt(...at);
@@ -148,6 +154,11 @@ export class Input {
       if (before && after && before.span > 0) {
         this.shift(before.span / Math.max(1, after.span), after.at, after.at[0] - before.at[0], after.at[1] - before.at[1]);
       }
+      return;
+    }
+    if (this.what === "nudge") {
+      if (e.pointerId !== [...this.downs.keys()][0]) return;
+      if (this.app.nudge?.drag || Math.hypot(at[0] - d.start[0], at[1] - d.start[1]) >= TAP) this.app.dragNudge(d.start, at);
       return;
     }
     if (this.what === "turn") {
@@ -192,8 +203,9 @@ export class Input {
   }
 
   private hover(at: Vec2) {
-    const id = this.app.frameAt(...at);
-    this.el.style.cursor = id ? "pointer" : "";
+    const plane = onPlane(this.app, at);
+    const id = plane ? null : this.app.frameAt(...at);
+    this.el.style.cursor = plane ? "grab" : id ? "pointer" : "";
     if (id === this.app.hover) return;
     this.app.hover = id;
     this.app.repaint();
@@ -209,11 +221,9 @@ export class Input {
       this.press?.up();
       this.setPress(null);
     }
+    if (this.what === "nudge" && first) this.app.dropNudge();
     const still = Math.hypot(e.clientX - d.start[0], e.clientY - d.start[1]) < TAP;
-    if (this.what === "turn" && !this.turning && still && e.timeStamp - d.time < HOLD_MS) {
-      const id = this.app.frameAt(...d.at);
-      if (id) this.app.goTo(id);
-    }
+    if (this.what === "turn" && !this.turning && still && e.timeStamp - d.time < HOLD_MS) this.app.tap(d.at);
     if (!this.downs.size || first) {
       this.what = this.downs.size ? this.what : null;
       this.turning = false;
@@ -224,6 +234,7 @@ export class Input {
     this.downs.delete(e.pointerId);
     this.press?.cancel();
     this.setPress(null);
+    this.app.dropNudge(false);
     clearTimeout(this.holdTimer);
     this.turning = false;
     if (!this.downs.size) this.what = null;

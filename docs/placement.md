@@ -63,6 +63,8 @@ A slide with a distance wins over everything. The drawing keeps the shape its li
 - A drawing with no shape gets a plane square to the view.
 - Its support is 1, and other views lean on its lines.
 
+The app writes one with [Nearer or farther](design-brief.md#ink-in-the-model). `src/core/place/slide.ts` turns a pointer position into a distance, and `Places.tried` settles with a distance that isn't saved, for the drag. A drawing that isn't placed starts at the distance of what the model shows behind its middle, or else of its view's target.
+
 A distance does nothing in a view where nothing is placed (see below).
 
 The perspective guides (`src/core/guides.ts`) keep to the world axes. They help the hand, and must not jump when a model is replaced.

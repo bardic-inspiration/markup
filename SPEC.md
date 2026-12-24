@@ -18,16 +18,6 @@ The evidence is a spike: [its brief](https://github.com/bardic-inspiration/marku
 
 A decision marked `Why:` was the agent's call unless it names the owner, and can be reversed.
 
-### Moving a drawing nearer or farther
-
-*Built by [#16](https://github.com/bardic-inspiration/markup/issues/16).*
-
-In draw mode, the selection bar has "Nearer or farther" when one whole drawing is picked. In camera mode, tapping placed ink picks its drawing.
-
-Either way the camera swings to the side of it, and the drawing's plane appears: a blue rectangle around the ink, thin sight lines from its corners back to the eye, and a handle. Dragging the plane or the handle slides it along the sight lines, and the ink grows or shrinks with it. It stops lightly at the computed place. A label gives the distance. "Reset distance" sets the slide's `distance` to null.
-
-One drag is one undo step. A drawing that isn't placed starts at the distance of what the model shows behind its middle, or of the view's target where there is nothing.
-
 ### Notes in camera mode
 
 *Built by [#17](https://github.com/bardic-inspiration/markup/issues/17).*

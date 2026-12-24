@@ -9,6 +9,7 @@ import { drawSketch } from "../scene/raster.ts";
 import { drawFilm, drawFrame } from "./frames.ts";
 import { drawStrokes, drawWarped, warp } from "./ink.ts";
 import { drawNotes, drawPin } from "./notes.ts";
+import { drawNudge } from "./nudge.ts";
 import { drawArms, drawRubber, type Press, selectionBox } from "./tools.ts";
 
 /** Strokes drawn on films in camera mode, before the rest wait for a hover. */
@@ -75,7 +76,10 @@ export class View {
     if (!flat || app.mode === "camera") app.stage.show(app.shot());
     if (c) this.paintCanvas(c);
     else this.paintSketch(false);
-    if (app.mode === "camera") this.paintFrames();
+    if (app.mode === "camera") {
+      this.paintFrames();
+      drawNudge(ink, app);
+    }
   }
 
   private paintSketch(zoomed: boolean) {
