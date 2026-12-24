@@ -73,6 +73,7 @@ export function makeRaster(project: Project, stage: Stage, painter: SheetPainter
   };
 
   return {
+    sight: async (c) => (stage.modelIds.length ? stage.sight(c.pose, c.size) : null),
     base: async (c) => png(await base(c)),
     async ink(c, strokes) {
       const { k, output } = measure(c);

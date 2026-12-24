@@ -6,7 +6,7 @@ These files hold freehand sketches drawn over drawings and 3D views, with the ex
 
 In an export:
 
-- `markup.json`: start here. Layers, views, cameras, and an index of what was drawn where. Validates against `markup.schema.json`.
+- `markup.json`: start here. Layers, views, cameras, an index of what was drawn where, and each view's [drawings](#computed-places) with where Markup works out they are. Validates against `markup.schema.json`.
 - `images/<view>.png`: the sketch and its notes over the view. `<view>.base.png` is the view alone, `<view>.ink.png` the ink alone on transparency. All three line up pixel for pixel.
 - `canvases/<view>.json`: the strokes and notes.
 
@@ -28,6 +28,31 @@ A note is a few words someone typed, pinned at `at` in canvas pixels. Its `drawi
 
 `slides` on a canvas are distances that a person set for a drawing: from the camera, along the view axis, to the middle of the drawing's box, in project units. A null `distance` was reset. Ignore a slide whose drawing has no strokes.
 
+## Computed places
+
+In an export, each view in `markup.json` lists its `drawings`: the `id`, the `layer`, the ids of its `strokes` and of the `notes` about it, the `bounds` of its ink in canvas pixels, and `computed`, where it is in the model.
+
+```json
+"computed": {
+  "how": "edges",
+  "support": 0.82,
+  "lines": [{ "stroke": "s-4k1x9a", "from": [-14.5, -5.3, 11.2], "to": [-14.5, 11.5, 11.2] }],
+  "plane": null,
+  "box": { "min": [-14.6, -5.4, 11.2], "max": [-6.0, 11.6, 17.0] }
+}
+```
+
+Markup works this out from the ink and the model. It can be wrong: the strokes are the source of truth. It doesn't say what a drawing shows.
+
+- `computed` is null for a drawing that isn't placed. Read it from its strokes.
+- `how` is what fixed it. `edges`: lines that start on edges of the model. `views`: lines that agree with those placed from other views. `ground`: the level surface it stands or lies on. `hand`: the distance a person set in its slide.
+- `support`, from 0 to 1, is how much backs the place. A `ground` place has the least that places anything, 0.3; a `hand` place has 1.
+- `lines` are the straight lines found in the drawing, each with the stroke it is part of. Ink that isn't a straight line has none.
+- `plane` is `{ "point", "normal" }` for a drawing that stands, lies flat or was put there by hand without lines: all its ink is on that plane. Otherwise null.
+- `box` is around all its ink, along the world axes.
+
+Places come from every view of the project, also views and layers left out of the export.
+
 ## Coordinates
 
 World space is right-handed, Z up, in the project's `units`. Canvas space is pixels, origin top left, y down, `size` wide and high.
@@ -40,12 +65,13 @@ Work in this order:
 
 1. Read the notes, the views' captions and the layer names. Then look at every view with its ink.
 2. Name the parts, and say which drawings belong to which.
-3. For each part, find the edges of the model it starts from. Keep the faces the model already fixes.
-4. Fit the remaining sizes to the ink, one view at a time.
-5. Compare the views. If they disagree a lot, the reading is probably wrong.
-6. Model it plainly, with no detail that wasn't drawn or said.
-7. Lay the ink over the result through the same cameras, and look.
-8. Report what you added that nobody drew, what you left out, and what is unclear.
+3. Read where Markup [placed](#computed-places) each part's drawings. Take it as a first reading, and check it against the pictures.
+4. For each part, find the edges of the model it starts from. Keep the faces the model already fixes.
+5. Fit the remaining sizes to the ink, one view at a time.
+6. Compare the views. If they disagree a lot, the reading is probably wrong.
+7. Model it plainly, with no detail that wasn't drawn or said.
+8. Lay the ink over the result through the same cameras, and look.
+9. Report what you added that nobody drew, what you left out, and what is unclear.
 
 Notes outrank any guess from the ink.
 

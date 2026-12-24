@@ -4,8 +4,9 @@ import { projectionMatrix, viewMatrix } from "../camera.ts";
 import { drawingOf } from "../drawings.ts";
 import { inkBounds } from "../edit.ts";
 import { canvasFile, type Files, FORMAT, schema, stringify, text, validate } from "../format.ts";
-import { type Canvas, type Pose, type Project, SCHEMA } from "../model.ts";
+import { type Canvas, type Pose, type Project, SCHEMA, type Vec3 } from "../model.ts";
 import { notesOn } from "../notes.ts";
+import { type Place, read, type Reading, settle } from "../place/index.ts";
 import { fileNames, inkOf, type Selection, withSuffix } from "./select.ts";
 import type { Raster } from "./index.ts";
 
@@ -17,11 +18,49 @@ const camera = (p: Pose) => ({
   projection_matrix: tidy(projectionMatrix(p, 0.1, 10000)),
 });
 
+const tidyPoint = (v: Vec3) => tidy(v) as Vec3;
+
+/** Where the project's drawings are in the model. Every view counts, whatever is being exported. */
+async function placesOf(p: Project, raster: Raster): Promise<Map<string, Place>> {
+  const readings: Reading[] = [];
+  for (const c of p.canvases) {
+    const sight = await raster.sight(c);
+    readings.push(sight ? read(p, c, sight) : { canvas: c.id, seen: null });
+  }
+  return settle(p, readings);
+}
+
+/** A place as `markup.json` gives it: the lines and not every point, which the strokes have. */
+const computed = ({ how, support, lines, plane, box }: Place) => ({
+  how,
+  support: tidy([support])[0],
+  lines: lines.map(({ stroke, from, to }) => ({ stroke, from: tidyPoint(from), to: tidyPoint(to) })),
+  plane: plane && { point: tidyPoint(plane.point), normal: tidyPoint(plane.normal) },
+  box: { min: tidyPoint(box.min), max: tidyPoint(box.max) },
+});
+
+/** A canvas's drawings, in the order of its strokes. */
+function drawingsOf(c: Canvas, places: Map<string, Place>) {
+  return [...new Set(c.strokes.map((s) => s.drawing))].map((id) => {
+    const strokes = c.strokes.filter((s) => s.drawing === id);
+    const place = places.get(id);
+    return {
+      id,
+      layer: strokes[0].layer,
+      strokes: strokes.map((s) => s.id),
+      notes: c.notes.filter((n) => n.drawing === id).map((n) => n.id),
+      bounds: inkBounds(strokes),
+      computed: place ? computed(place) : null,
+    };
+  });
+}
+
 export async function toStructured(p: Project, sel: Selection, raster: Raster): Promise<Files> {
   const files: Files = new Map();
   const names = fileNames(sel.canvases);
   const only = new Set(sel.layers.map((l) => l.id));
   const views = [];
+  const places = await placesOf(p, raster);
   for (const c of sel.canvases) {
     const name = names.get(c.id)!;
     const base_image = `images/${name}.base.png`;
@@ -50,6 +89,7 @@ export async function toStructured(p: Project, sel: Selection, raster: Raster): 
       base_image,
       images,
       strokes,
+      drawings: drawingsOf(chosen, places),
     });
   }
 

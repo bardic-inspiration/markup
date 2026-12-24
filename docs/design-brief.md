@@ -567,4 +567,6 @@ Drawings that Markup [can place](placement.md) show as lines in the model.
   - **What it takes.** One whole drawing: *Select* one in Draw, or tap placed ink in Camera. A tap in camera mode goes to the first of these under it: a note, which goes to its view; a frame's marker; placed ink; the rest of a frame.
   - **The drag** keeps the pointer on the sight line, and seen straight along it, up is farther. It stops within 7 screen pixels of the computed place. One drag is one undo step.
   - **Getting out.** *Done*, `Esc` or a tap on nothing. A drawing picked in Draw goes back to its view with *Done*, `Esc` or `Tab`.
+- **Markup finds where ink is, and an agent finds what it is.** No drawing turns into a person, a column or any other form.
+- **Places in the JSON export** give an agent each drawing's straight lines, plane and box, labeled as computed, and not every placed point: it needs the edges, and has the strokes for the rest.
 - **No second pane** beside the canvas, as the spike's prototype had. Tab already swaps between the two, and two live 3D views would halve both.

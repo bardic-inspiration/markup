@@ -856,7 +856,8 @@
               "review",
               "base_image",
               "images",
-              "strokes"
+              "strokes",
+              "drawings"
             ],
             "properties": {
               "id": {
@@ -929,6 +930,13 @@
               "strokes": {
                 "type": "string",
                 "description": "File with this view's strokes: $defs/canvas."
+              },
+              "drawings": {
+                "type": "array",
+                "description": "The view's drawings on the layers exported.",
+                "items": {
+                  "$ref": "#/$defs/drawing"
+                }
               }
             }
           }
@@ -1007,6 +1015,157 @@
               }
             }
           }
+        }
+      }
+    },
+    "point": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "World coordinates."
+    },
+    "drawing": {
+      "type": "object",
+      "description": "Strokes made as one thing.",
+      "required": [
+        "id",
+        "layer",
+        "strokes",
+        "notes",
+        "bounds",
+        "computed"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "layer": {
+          "type": "string"
+        },
+        "strokes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "description": "Its strokes, in this view's strokes file."
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "description": "The notes about it."
+        },
+        "bounds": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4,
+          "description": "Left, top, right, bottom of its ink, canvas pixels."
+        },
+        "computed": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/computed"
+            }
+          ],
+          "description": "Where Markup works out that it is in the model. It can be wrong: the strokes are the source of truth. Null when it isn't placed."
+        }
+      }
+    },
+    "computed": {
+      "type": "object",
+      "required": [
+        "how",
+        "support",
+        "lines",
+        "plane",
+        "box"
+      ],
+      "properties": {
+        "how": {
+          "enum": [
+            "edges",
+            "views",
+            "ground",
+            "hand"
+          ],
+          "description": "What fixed it: edges of the model, lines placed from other views, the surface under it, or a distance set by hand."
+        },
+        "support": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "lines": {
+          "type": "array",
+          "description": "The straight lines found in it.",
+          "items": {
+            "type": "object",
+            "required": [
+              "stroke",
+              "from",
+              "to"
+            ],
+            "properties": {
+              "stroke": {
+                "$ref": "#/$defs/id"
+              },
+              "from": {
+                "$ref": "#/$defs/point"
+              },
+              "to": {
+                "$ref": "#/$defs/point"
+              }
+            }
+          }
+        },
+        "plane": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "point",
+                "normal"
+              ],
+              "properties": {
+                "point": {
+                  "$ref": "#/$defs/point"
+                },
+                "normal": {
+                  "$ref": "#/$defs/point"
+                }
+              }
+            }
+          ],
+          "description": "The plane all its ink is on, when lines don't give it its shape."
+        },
+        "box": {
+          "type": "object",
+          "required": [
+            "min",
+            "max"
+          ],
+          "properties": {
+            "min": {
+              "$ref": "#/$defs/point"
+            },
+            "max": {
+              "$ref": "#/$defs/point"
+            }
+          },
+          "description": "Around all its ink, along the world axes."
         }
       }
     },

@@ -13,6 +13,7 @@ export const raster: Raster = {
   base: async () => PNG,
   ink: async () => PNG,
   composite: async () => PNG,
+  sight: async () => null,
 };
 
 export const persp: Pose = {
