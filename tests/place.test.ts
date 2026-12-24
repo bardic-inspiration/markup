@@ -1,11 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { fromNdc, length, project, sub, throughWindow } from "../src/core/camera.ts";
+import { add, fromNdc, length, mul, project, sub, throughWindow } from "../src/core/camera.ts";
 import { type Place, read, settle, type Sight } from "../src/core/place/index.ts";
 import { frameOf } from "../src/core/place/frame.ts";
-import { type Canvas, type Layer, newLayer, type Project, type Vec2, type Vec3 } from "../src/core/model.ts";
+import { type Canvas, type Layer, newCanvas, newLayer, newProject, type Pose, type Project, type Vec2, type Vec3 } from "../src/core/model.ts";
 import { stroke } from "./helpers.ts";
-import { expected, LAYER, libraryEdges, over, sightOf, sketched } from "./sketches.ts";
+import { expected, LAYER, libraryEdges, over, sightFrom, sightOf, sketched } from "./sketches.ts";
 
 const EXTENSION = ["View 11", "View 12", "View 13"];
 const place = (p: Project, sight: (c: Canvas) => Sight = (c) => sightOf(c.name)) =>
@@ -208,6 +208,21 @@ it("lets drawings support each other only when they can be seen together", () =>
   expect(on(newLayer("A", "option", "roof"), newLayer("B", "option", "roof"))).toBeUndefined();
   expect(on(newLayer("A", "option", "roof"), newLayer("B", "option", "yard"))).toBe("views");
   expect(on(newLayer("A", "option", "roof"), newLayer("B", "topic"))).toBe("views");
+});
+
+it("doesn't let two drawings hold each other up", () => {
+  // A frame in the air over the hill, drawn alike in two views. By chance each view's lines pass edges
+  // of the model behind them, enough to try the other view's distance but not to hold there.
+  const air: Vec3[] = [[-6.5, 7, 11], [-6.5, 7, 14], [-6.5, 20, 14], [-6.5, 20, 11]];
+  const size: Vec2 = [800, 500];
+  const views = [[-55, -40, 25], [-55, 25, 20]].map((position, i): Canvas => {
+    const pose: Pose = { projection: "perspective", position: position as Vec3, target: [-10, -3, 5], up: [0, 0, 1], fov_deg: 45, aspect: 1.6, shift: [0, 0] };
+    const ink = air.flatMap((b, k) => (k ? Array.from({ length: 14 }, (_, n) => add(air[k - 1], mul(sub(b, air[k - 1]), (n + 1) / 14))) : [b]));
+    const id = `view-${i}`;
+    return newCanvas(newProject(), "View", size, pose, { id, name: id, strokes: [stroke(LAYER, ink.map((v) => fromNdc(size, project(pose, v)!)), { id: `ink-${i}` })] });
+  });
+  const sights = new Map(views.map((c) => [c.id, sightFrom(c.pose, size)]));
+  expect(place(over(views), (c) => sights.get(c.id)!).size).toBe(0);
 });
 
 describe("the directions of a model", () => {

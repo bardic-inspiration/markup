@@ -24,17 +24,17 @@ import {
 } from "./core/camera.ts";
 import * as edit from "./core/edit.ts";
 import type { ExportRequest } from "./core/export/index.ts";
-import { exportProject } from "./core/export/index.ts";
+import { exportProject, preview } from "./core/export/index.ts";
 import { slug } from "./core/export/select.ts";
 import { allIds, type Bundle, type Files, folderFiles, readZip, withRemovals } from "./core/format.ts";
 import { merge } from "./core/merge.ts";
-import { about, noteSpots, shownNotes } from "./core/notes.ts";
+import { about, noteSpots } from "./core/notes.ts";
 import {
   type Author,
   type Canvas,
   type Display,
-  isEmpty,
   isSheet,
+  isUntouched,
   type Layer,
   type Linetype,
   type Model,
@@ -204,9 +204,7 @@ export class App {
     return this.project.bases.some((b) => b.kind === "model");
   }
   get unsaved() {
-    const { bases, canvases } = this.project;
-    const untouched = !this.path && bases.every((b) => b.kind === "blank") && canvases.every(isEmpty);
-    return this.project !== this.saved && !untouched;
+    return this.project !== this.saved && !(!this.path && isUntouched(this.project));
   }
   /** What draw mode will open from here. */
   get destination(): string {
@@ -763,9 +761,9 @@ export class App {
     const c = this.canvas;
     this.setOffer(null);
     this.selection = new Set();
-    if (c && c.id === this.fresh && isEmpty(c)) {
+    if (c && c.id === this.fresh && edit.dropEmpty(this.project, c.id) !== this.project) {
       this.attached = null;
-      this.show((p) => edit.removeCanvas(p, c.id));
+      this.show((p) => edit.dropEmpty(p, c.id));
     }
     this.fresh = null;
   }
@@ -1169,6 +1167,7 @@ export class App {
   /* Saving and exporting */
 
   save = async (): Promise<boolean> => {
+    this.closeNote();
     if (this.path) return this.saveTo(this.path);
     const path = await this.shell.pickSave(this.project.name, false);
     if (!path) return false;
@@ -1212,7 +1211,7 @@ export class App {
     return folderFiles({ project: p, assets: this.assets }, async (c) => {
       let kept = this.previews.get(c);
       if (kept?.key !== shown) {
-        kept = { key: shown, bytes: await raster.composite(c, stacked(p, c), shownNotes(p, c)) };
+        kept = { key: shown, bytes: await preview(raster, p, c) };
         this.previews.set(c, kept);
       }
       return kept.bytes;
@@ -1316,7 +1315,7 @@ export function commandHost(shell: Shell, version: string, report: (problem: str
     current: () => null,
     async save(path, b) {
       const raster = await rasterOf(b, report, PREVIEW);
-      await shell.saveProject(path, await folderFiles(b, (c) => raster.composite(c, stacked(b.project, c), shownNotes(b.project, c))));
+      await shell.saveProject(path, await folderFiles(b, (c) => preview(raster, b.project, c)));
     },
     write: (folder, files) => shell.writeFiles(folder, "", files),
     raster: (b) => rasterOf(b, report),

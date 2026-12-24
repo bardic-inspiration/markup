@@ -133,7 +133,7 @@ function angles(view: View, p: Vec2, q: Vec2): number[] {
 }
 
 /** Whether a drawing is one thin line, however shaky. */
-function isThin(ink: Ink[]): boolean {
+export function isThin(ink: Ink[]): boolean {
   if (ink.length !== 1) return false;
   const p = ink[0].points;
   const [x, y] = [0, 1].map((i) => p.reduce((t, q) => t + q[i], 0) / p.length);

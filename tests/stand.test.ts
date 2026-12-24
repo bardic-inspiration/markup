@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { add, axes, dot, fromNdc, length, mul, project, sub } from "../src/core/camera.ts";
+import { add, axes, dot, fromNdc, length, mul, project, ray, sub, toNdc } from "../src/core/camera.ts";
 import { type Place, read, settle, type Sight } from "../src/core/place/index.ts";
 import { newCanvas, newProject, type Canvas, type Pose, type Project, type Slide, type Vec2, type Vec3 } from "../src/core/model.ts";
 import { stroke } from "./helpers.ts";
-import { LAYER, over, sightFrom, sightOf, sketched } from "./sketches.ts";
+import { LAYER, libraryEdges, over, sightFrom, sightOf, sketched } from "./sketches.ts";
 
 const place = (p: Project, sight: (c: Canvas) => Sight = (c) => sightOf(c.name)) =>
   settle(p, p.canvases.map((c) => read(p, c, sight(c))));
@@ -114,6 +114,87 @@ describe("standing drawings", () => {
       withInk(sketched("View 1"), path([200, 630], [250, 630 - tall], [300, 630 - tall], [250, 630], [200, 630]));
     expect(place(over([loop(61)])).size).toBe(0);
     expect([...place(over([loop(63)])).values()].map((q) => q.how)).toEqual(["ground"]);
+  });
+});
+
+describe("one thin line", () => {
+  // Down to the ground in View 1, along no edge, and not quite upright.
+  const line = path([215, 500], [200, 630]);
+  it("doesn't stand on the ground", () => {
+    expect(place(over([withInk(sketched("View 1"), line)])).size).toBe(0);
+  });
+  it("does as part of a drawing of two", () => {
+    const c = withInk(sketched("View 1"), line);
+    const more = stroke(LAYER, path([260, 500], [245, 625]), { id: "more", drawing: "ink" });
+    expect(place(over([{ ...c, strokes: [...c.strokes, more] }])).get("ink")?.how).toBe("ground");
+  });
+  it("doesn't lie on it, looking straight down", () => {
+    const pose: Pose = { projection: "perspective", position: [-2, 3, 60], target: [-2, 3, 0], up: [0, 1, 0], fov_deg: 45, aspect: 1.6, shift: [0, 0] };
+    const c = withInk(newCanvas(newProject(), "Top", [1600, 1000], pose), path([700, 430], [860, 570]));
+    expect(place(over([c]), () => sightFrom(pose)).size).toBe(0);
+  });
+});
+
+describe("a surface to stand on", () => {
+  /** Ten above the ground at 0, looking level to the north. The horizon is in the middle of the canvas. */
+  const level: Pose = { projection: "perspective", position: [0, -20, 10], target: [0, 0, 10], up: [0, 0, 1], fov_deg: 50, aspect: 1.6, shift: [0, 0] };
+  const SIZE: Vec2 = [1600, 1000];
+  /** The lowest point of a loop that is no straight line. */
+  const LOW: Vec2 = [800, 800];
+  const loop = (cy = LOW[1] - 60) =>
+    Array.from({ length: 41 }, (_, i) => [LOW[0] + 45 * Math.sin((i * Math.PI) / 20), cy + 60 * Math.cos((i * Math.PI) / 20)]);
+  type Surface = { point: Vec3; normal: Vec3 };
+  const flat = (z: number): Surface => ({ point: [0, 0, z], normal: [0, 0, 1] });
+  /** Turned this many degrees from flat, sideways to the view. */
+  const tilted = (degrees: number): Surface => {
+    const a = (degrees * Math.PI) / 180;
+    return { point: [0, 0, 0], normal: [Math.sin(a), 0, Math.cos(a)] };
+  };
+  /** A wall square to the view, this far away. */
+  const wall = (distance: number): Surface => ({ point: [0, distance - 20, 0], normal: [0, 1, 0] });
+  /** The drawing's place, with the surface that `at` gives for each pixel behind it. */
+  const on = (at: (x: number, y: number) => Surface | null, { pose = level, cy }: { pose?: Pose; cy?: number } = {}) => {
+    const c = withInk(newCanvas(newProject(), "View", SIZE, pose), loop(cy));
+    const depth = (x: number, y: number) => {
+      const s = at(x, y);
+      if (!s) return Infinity;
+      const r = ray(pose, toNdc(SIZE, x, y));
+      const d = dot(sub(s.point, r.origin), s.normal) / dot(r.direction, s.normal);
+      return d > 0 ? d : Infinity;
+    };
+    return place(over([c]), () => ({ edges: libraryEdges, depth })).get("ink");
+  };
+
+  it("tilts 37 degrees at most", () => {
+    expect(on(() => tilted(36))?.how).toBe("ground");
+    expect(on(() => tilted(38))).toBeUndefined();
+  });
+
+  it("is within 9 pixels of the lowest point", () => {
+    const from = (gap: number) => on((x) => (x > LOW[0] + gap ? flat(0) : null));
+    expect(from(7)?.how).toBe("ground");
+    expect(from(12)).toBeUndefined();
+  });
+
+  it("is up to 44 pixels below the face of a low step", () => {
+    const below = (gap: number) => on((_, y) => (y > LOW[1] + gap ? flat(0) : wall(28)));
+    expect(below(30)?.how).toBe("ground");
+    expect(below(50)).toBeUndefined();
+  });
+
+  it("is within 15% of that face's distance", () => {
+    // Where the ground begins, 20 pixels down, the view sees it this far away.
+    const begins = 10 / -(ray(level, toNdc(SIZE, LOW[0], LOW[1] + 21)).direction[2]);
+    const behind = (share: number) => on((_, y) => (y > LOW[1] + 20 ? flat(0) : wall(begins * share)));
+    for (const share of [0.9, 1.1]) expect(behind(share)?.how).toBe("ground");
+    for (const share of [0.8, 1.3]) expect(behind(share)).toBeUndefined();
+  });
+
+  it("shows its upper side: a ceiling seen from below isn't one", () => {
+    // Above the horizon, so the view sees the plane from below.
+    expect(on(() => flat(16), { cy: 240 })).toBeUndefined();
+    const above: Pose = { ...level, position: [0, -20, 30], target: [0, 0, 18] };
+    expect(on(() => flat(16), { pose: above, cy: 740 })?.how).toBe("ground");
   });
 });
 

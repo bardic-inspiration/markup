@@ -1,7 +1,7 @@
 /** Which strokes were drawn as one thing. */
 
 import { bounds, comesNear } from "../ink/geometry.ts";
-import type { Canvas, Note, Stroke } from "./model.ts";
+import { type Canvas, newId, type Note, type Stroke } from "./model.ts";
 
 /** Longest pause inside a drawing, in milliseconds. */
 const PAUSE = 4000;
@@ -46,6 +46,10 @@ export function assignDrawings(c: Canvas): Canvas {
   }
   return { ...c, strokes: c.strokes.map((s) => ({ ...s, drawing: found.get(s)! })) };
 }
+
+/** An id for part of a drawing that becomes one of its own. Every other drawing is named after a stroke. */
+export const splitOffId = () => newId("d");
+export const isSplitOff = (drawing: string) => drawing.startsWith("d-");
 
 /** The drawing a note is about. Null when it is about the view, or when that drawing has no ink left. */
 export const drawingOf = (c: Canvas, n: Note): string | null =>

@@ -1,7 +1,8 @@
 /** Bring a reviewer's copy of a project back into this one. */
 
 import type { Bundle } from "./format.ts";
-import type { Canvas, Note, Stroke } from "./model.ts";
+import { isSplitOff } from "./drawings.ts";
+import type { Canvas, Note, Slide, Stroke } from "./model.ts";
 
 /** Union by id. Where both have an item, `pick` decides. Order: ours, then what they added. */
 function union<T extends { id: string }>(ours: T[], theirs: T[], pick: (a: T, b: T) => T): T[] {
@@ -45,12 +46,29 @@ export function merge(ours: Bundle, theirs: Bundle): Merged {
     const settle = <T extends { layer: string; drawing: string | null }>(t: T): T => ({ ...t, layer: on.get(t.drawing ?? "") ?? t.layer });
     return { strokes: strokes.map(settle), notes: notes.map(settle) };
   };
+  /**
+   * The slides of the copy saved earlier that still belong to their drawing. A join made there is undone
+   * when the later copy has the strokes apart, and the distance may have come from the drawing joined to it.
+   */
+  const own = (first: Canvas, last: Canvas): Slide[] => {
+    const ink = inked(last.strokes);
+    const now = new Map(ink.map((s) => [s.id, s.drawing]));
+    const left = new Set(ink.map((s) => s.drawing));
+    return first.slides.filter((slide) => {
+      // Strokes that are in another drawing now, while this one still has ink of its own.
+      const away = first.strokes.flatMap((s) => (s.drawing === slide.id ? (now.get(s.id) ?? []) : [])).filter((d) => d !== slide.id);
+      if (!away.length || !left.has(slide.id)) return true;
+      // Splitting gives the part a new id and leaves the slide with the rest, so that alone takes nothing away.
+      const moved = last.slides.some((s) => s.id !== slide.id && s.time === slide.time && s.distance === slide.distance);
+      return !moved && away.every(isSplitOff);
+    });
+  };
   const canvases = alive(
     union(a.canvases, b.canvases, (x, y): Canvas => ({
       ...later(x, y),
       review: (y.review.at ?? "") > (x.review.at ?? "") ? y.review : x.review,
       ...together(union(x.strokes, y.strokes, later), union(x.notes, y.notes, later), later(x, y)),
-      slides: union(x.slides, y.slides, (s, t) => (t.time > s.time ? t : s)),
+      slides: union(newer ? own(x, y) : x.slides, newer ? y.slides : own(y, x), (s, t) => (t.time > s.time ? t : s)),
     })),
   ).map((c) => ({ ...c, strokes: inked(c.strokes), notes: inked(c.notes) }));
 

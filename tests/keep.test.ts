@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { addStroke, removeCanvas, setCanvas, showLayer } from "../src/core/edit.ts";
+import { addStroke, removeCanvas, setCanvas, setLayer, showLayer } from "../src/core/edit.ts";
 import { type Canvas, newLayer, type Project } from "../src/core/model.ts";
 import { read, settle } from "../src/core/place/index.ts";
 import { placedInk, Places, tally } from "../src/core/place/keep.ts";
@@ -57,6 +57,26 @@ it("reads everything again when the model changes", () => {
   const { work } = counted();
   work(extension);
   expect(work(extension, 2)).toEqual({ read: EXTENSION, settled: true, steps: 4 });
+});
+
+it("reads only the canvas whose pose changed again", () => {
+  const { work } = counted();
+  work(extension);
+  const turned = setCanvas(extension, "View 12", (c) => ({ ...c, pose: { ...c.pose, position: [...c.pose.position] } }));
+  expect(work(turned)).toEqual({ read: ["View 12"], settled: true, steps: 2 });
+});
+
+it("settles again, without reading, when an option changes its group", () => {
+  const { places, work } = counted();
+  // A fragment in View 13 that only the other two views place, on an option of its own.
+  const fragment = "om179808957597316";
+  const [a, b] = [newLayer("A", "option", "roof"), newLayer("B", "option", "roof")];
+  const canvases = extension.canvases.map((c) => ({ ...c, strokes: c.strokes.map((s) => ({ ...s, layer: c.name === "View 13" ? b.id : a.id })) }));
+  const p: Project = { ...extension, layers: [a, b], canvases };
+  work(p);
+  expect(places.found.has(fragment)).toBe(false);
+  expect(work(setLayer(p, b.id, { group: "yard" }))).toEqual({ read: [], settled: true, steps: 1 });
+  expect(places.found.get(fragment)?.how).toBe("views");
 });
 
 it("shows what other canvases placed, on layers that show", () => {

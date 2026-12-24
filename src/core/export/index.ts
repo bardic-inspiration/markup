@@ -1,8 +1,8 @@
 /** The one export function. The dialog, the command line and connectors all call it. */
 
 import { type Bundle, type Files, text } from "../format.ts";
-import type { Canvas, Note, Stroke } from "../model.ts";
-import { notesOn } from "../notes.ts";
+import { type Canvas, type Note, type Project, stacked, type Stroke } from "../model.ts";
+import { notesOn, shownNotes } from "../notes.ts";
 import type { Sight } from "../place/index.ts";
 import { toDxf } from "./dxf.ts";
 import { toFdf } from "./fdf.ts";
@@ -31,6 +31,10 @@ export interface Raster {
   /** What a canvas sees of the model, for placing its ink. Null when there is no model. */
   sight(c: Canvas): Promise<Sight | null>;
 }
+
+/** The picture of a canvas that is saved with its project: the ink and notes on the layers that show. */
+export const preview = (raster: Pick<Raster, "composite">, p: Project, c: Canvas) =>
+  raster.composite(c, stacked(p, c), shownNotes(p, c));
 
 export interface ExportRequest {
   formats: Format[];

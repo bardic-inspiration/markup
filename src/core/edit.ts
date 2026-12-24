@@ -1,7 +1,7 @@
 /** Every change to a project, as a function from one project to the next. Nothing is mutated. */
 
 import { bounds, lassoed, rubOut } from "../ink/geometry.ts";
-import { drawingFor } from "./drawings.ts";
+import { drawingFor, splitOffId } from "./drawings.ts";
 import { about } from "./notes.ts";
 import {
   type Author,
@@ -45,6 +45,12 @@ export const removeCanvas = (p: Project, id: string): Project => ({
   ...p,
   canvases: p.canvases.filter((c) => c.id !== id),
 });
+
+/** Drops a canvas nobody has drawn or written on. */
+export function dropEmpty(p: Project, id: string): Project {
+  const c = findCanvas(p, id);
+  return c && isEmpty(c) ? removeCanvas(p, id) : p;
+}
 
 /* Strokes */
 
@@ -131,7 +137,7 @@ export const relayerStrokes = (p: Project, canvas: string, ids: Set<string>, lay
   setCanvas(p, canvas, (c) => {
     const moving = c.strokes.filter((s) => ids.has(s.id) && s.layer !== layer);
     const whole = wholes(c, new Set(moving.map((s) => s.id)));
-    const becomes = new Map([...whole].map(([drawing, all]) => [drawing, all ? drawing : newId("d")]));
+    const becomes = new Map([...whole].map(([drawing, all]) => [drawing, all ? drawing : splitOffId()]));
     return {
       ...c,
       strokes: c.strokes.map((s) =>
@@ -151,7 +157,7 @@ export function canSplit(c: Canvas, ids: Set<string>): boolean {
 export function splitDrawing(p: Project, canvas: string, ids: Set<string>): Project {
   const c = findCanvas(p, canvas);
   if (!c || !canSplit(c, ids)) return p;
-  const drawing = newId("d");
+  const drawing = splitOffId();
   return setStrokes(p, canvas, ids, (s) => [{ ...s, drawing }]);
 }
 

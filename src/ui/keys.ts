@@ -71,6 +71,9 @@ export function bindKeys(app: App, ui: Ui) {
     }
     if (typing(e)) {
       if (e.key === "Enter") (e.target as HTMLElement).blur();
+      // Only a note is typed while one is open. Saving keeps it.
+      const saving = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s";
+      if (saving && app.note && !e.repeat && !e.isComposing) void app.save();
       return;
     }
     if (e.ctrlKey || e.metaKey) {

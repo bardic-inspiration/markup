@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { assignDrawings, drawingFor, drawingOf } from "../src/core/drawings.ts";
 import * as edit from "../src/core/edit.ts";
 import { Store } from "../src/core/store.ts";
-import { isEmpty, newCanvas, newProject, type Note, type Stroke, type Vec2 } from "../src/core/model.ts";
+import { preview } from "../src/core/export/index.ts";
+import { isBlankSheet, isEmpty, isUntouched, newCanvas, newProject, type Note, type Stroke, type Vec2 } from "../src/core/model.ts";
 import { note, persp, stroke } from "./helpers.ts";
 
 const T0 = Date.parse("2026-12-24T09:00:00Z");
@@ -127,6 +128,31 @@ describe("editing drawings and their notes", () => {
     const written = edit.setCanvas(sheet, sheet.canvases[0].id, { notes: [note(sheet.layers[0].id)] });
     expect(edit.addSheets(written, [blank], null).canvases).toHaveLength(2);
     expect(edit.addSheets(sheet, [blank], null).canvases).toHaveLength(1);
+    // So there is something to save, the way out keeps it, and the start screen stays away.
+    expect([isUntouched(sheet), isBlankSheet(sheet)]).toEqual([true, true]);
+    expect([isUntouched(written), isBlankSheet(written)]).toEqual([false, false]);
+    const { id } = sheet.canvases[0];
+    expect(edit.dropEmpty(sheet, id).canvases).toHaveLength(0);
+    expect(edit.dropEmpty(written, id)).toBe(written);
+  });
+  it("starts only on one blank sheet", () => {
+    const sheet = { kind: "blank" as const, name: "Sheet", file: null, page: null, size: [1600, 1000] as Vec2, scale: 1 };
+    const one = edit.addSheets(base, [sheet], null);
+    expect(isBlankSheet({ ...one, canvases: [...one.canvases, { ...c, id: "view" }] })).toBe(false);
+    const image = edit.addSheets(base, [{ ...sheet, kind: "image", file: "bases/a.png" }], null);
+    expect([isUntouched(image), isBlankSheet(image)]).toEqual([false, false]);
+    expect(isBlankSheet(base)).toBe(false);
+  });
+  it("shows notes in the saved picture of a canvas, but for those on hidden layers", async () => {
+    const { project, layer: top } = edit.addLayer(base, "topic");
+    const noted = { ...c, strokes: [line("a", [0, 0], [9, 9], 0, { layer })], notes: [note(layer, { id: "seen" }), note(top.id, { id: "hidden" })] };
+    const drawn: string[][] = [];
+    const composite = async (_: unknown, strokes: Stroke[], notes: Note[]) => {
+      drawn.push([...strokes, ...notes].map((x) => x.id));
+      return new Uint8Array();
+    };
+    await preview({ composite }, edit.showLayer(project, top.id, false), noted);
+    expect(drawn).toEqual([["a", "seen"]]);
   });
 });
 

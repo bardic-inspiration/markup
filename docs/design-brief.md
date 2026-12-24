@@ -148,7 +148,7 @@ The UI is fluid and simple, with as few buttons as possible.
 
 - A simple toggle between **draw mode** and **camera mode**.
 - A new file opens a single canvas in top view, in draw mode.
-- In camera mode, the user moves around the scene. Tapping an existing canvas navigates to it.
+- In camera mode, the user moves around the scene. Tapping an existing canvas, by its marker or a part of it without ink, navigates to it. A tap on [ink in the model](#ink-in-the-model) picks that drawing.
 - Switching to draw mode from anywhere in space creates a new canvas at that camera setting.
 - Switching to draw mode on an existing canvas opens it instead of creating a new one.
 - Goals:
@@ -157,10 +157,10 @@ The UI is fluid and simple, with as few buttons as possible.
 
 **Proposal: deciding "on an existing canvas" by state, not distance**
 
-- **Attached:** tapping a canvas flies the camera to its pose and attaches to it. Draw mode opens it.
+- **Attached:** tapping a canvas, by its marker or a part of it without ink, flies the camera to its pose and attaches to it. Draw mode opens it.
 - **Detached:** any camera move after that detaches. Draw mode then creates a new canvas, however close it is to an old one, so there's no unwanted snapping.
 - **Near-duplicates:**
-  - A new canvas that never gets a stroke is dropped when the user leaves it.
+  - A new canvas that never gets a stroke or a note is dropped when the user leaves it.
   - A new canvas very close to an existing one shows the old one as a faint ghost, with a small "add to this one" chip that fades after a few seconds. Ignoring it keeps the new canvas.
 - **Feedback:** the toggle shows its target ("new view" or the canvas's name) before the first stroke.
 - **Open:** thresholds for "very close" (camera position, direction, field of view), to tune by testing.
@@ -312,7 +312,7 @@ Layers in exports (**Proposal**):
 
 ```json
 {
-  "schema": "markup/0.1",
+  "schema": "markup/0.2",
   "project": { "units": "m", "up_axis": "Z", "source": "rhino" },
   "layers": [
     { "id": "L1", "name": "Building updates", "kind": "topic" },
@@ -529,7 +529,7 @@ The interface style in section 14 is carried by one idea: a studio table. The mo
 
 Two additions support answers 4 and 6:
 
-- **Merging.** Opening a returned copy of the open project offers to merge it. Ids are unique across copies, and deletions are remembered so a merge doesn't revive them.
+- **Merging.** Opening a returned copy of the open project offers to merge it. Ids are unique across copies, and deletions are remembered so a merge doesn't revive them. Of ink and notes that both copies have, the copy saved later wins, so a move, a change of layer, a split, a join or a reworded note in the other copy is lost.
 - **A camera a program can use.** Every exported view carries its camera as numbers and matrices, and separate images of the view, the ink and both. `FORMAT.md` says in what order to model from sketches, how to turn a stroke into rays, and how to set up a view's camera in Blender and three.js.
 
 Not verified yet: a round trip of the review PDF in Revu (R3), and the Unity and Unreal conventions in the connector protocol.
@@ -544,9 +544,9 @@ The [format](../schema/FORMAT.md) keeps three things beside the ink: which strok
 - **Words outlive lines.** Deleting ink keeps the notes about it, which then read as notes on the view. If the ink comes back, so does the tie. Deleting a layer deletes its notes.
 - **A drawing is always on one layer.** Moving it takes its notes along, and moving part of it splits that part off. When one copy moved a drawing and the other rubbed part of it out, merging puts all of it on the later copy's layer.
 - **Select picks what was drawn as one thing.** A tap picks the drawing, a second tap the one line, and a lasso the lines inside it. Drawings show only when picked: a list of them is one more panel for something people rarely need.
-- **The grouping can be put right.** *Split off* gives part of a drawing a new id, without its notes or slide. *Join* makes drawings on one layer into one: it takes the id of the earliest, all their notes and the latest slide.
+- **The grouping can be put right.** *Split off* gives part of a drawing a new id, without its notes or slide. *Join* makes drawings on one layer into one: it takes the id of the earliest, all their notes and the latest slide. Merging keeps a split or a join only from the copy saved later, even if that copy never touched those strokes. When a split is lost, a note on the part split off reads as one on the view, and its slide does nothing. When a join is lost, the distance it carried over goes with it.
 - **A note has no review status.** The view's covers it: two places to say "done" would disagree.
-- **Making and changing a note.** A tap with the Note tool (`N`), beside Select in the bar, sets the pin and opens a text field there. Enter or a press elsewhere keeps it, Shift+Enter starts a line, Escape leaves things as they were, and an empty note isn't kept. A tap on a note, with Note or Select, opens it; its bar has Delete. Dragging the pin moves it. Making, editing, moving and deleting are one undo step each.
+- **Making and changing a note.** A tap with the Note tool (`N`), beside Select in the bar, sets the pin and opens a text field there. Enter or a press elsewhere keeps it, `Ctrl+S` keeps it and saves, Shift+Enter starts a line, Escape leaves things as they were, and an empty note isn't kept. A tap on a note, with Note or Select, opens it; its bar has Delete. Dragging the pin moves it. Making, editing, moving and deleting are one undo step each.
 - **What a note is about** is chosen when its pin is put down: the nearest visible drawing within 2.5% of the canvas width, on whose layer the note goes, or else the view, on the active layer. While a note is open, its drawing has the selection's dashed box.
 - **How a note looks.** Black Host Grotesk with a white halo, up and to the right of a small black dot, or on the side with room. No card and no color. Lines break at 32 characters between words (`noteLines` in `src/core/notes.ts`, for every renderer), so nothing has to measure text for them to agree. It is 15 screen pixels high when made, stored in canvas pixels as a lineweight is. Notes hide with their layer and work the same on sheets.
 - **Notes in exports.** PNG pictures, saved previews and `images/<view>.png` draw them over the ink, as on screen; `<view>.ink.png` stays ink alone. SVG has a dot and a `<text>` in the group of their layer. JSON has them as data. PDF, Review PDF, FDF and DXF leave them out, and an export to one of those, of views with notes, warns. Each of the four would need text handling of its own (fonts in PDF, appearance streams in annotations, styles in DXF) and a check in the software that opens it, and an agent in Blender or three.js reads the JSON.
