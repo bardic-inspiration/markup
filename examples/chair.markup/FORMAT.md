@@ -7,7 +7,7 @@ These files hold freehand sketches drawn over drawings and 3D views, with the ex
 In an export:
 
 - `markup.json`: start here. Layers, views, cameras, and an index of what was drawn where. Validates against `markup.schema.json`.
-- `images/<view>.png`: the sketch over the view. `<view>.base.png` is the view alone, `<view>.ink.png` the ink alone on transparency. All three line up pixel for pixel.
+- `images/<view>.png`: the sketch and its notes over the view. `<view>.base.png` is the view alone, `<view>.ink.png` the ink alone on transparency. All three line up pixel for pixel.
 - `canvases/<view>.json`: the strokes and notes.
 
 In a project folder: `project.json`, `canvases/`, and the original images, PDFs and models in `bases/`.

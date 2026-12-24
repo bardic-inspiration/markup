@@ -18,25 +18,6 @@ The evidence is a spike: [its brief](https://github.com/bardic-inspiration/marku
 
 A decision marked `Why:` was the agent's call unless it names the owner, and can be reversed.
 
-### Notes in pictures
-
-*Built by [#10](https://github.com/bardic-inspiration/markup/issues/10).*
-
-| Output | Notes |
-|---|---|
-| PNG, saved previews, `images/<view>.png` | Drawn over the ink, as on screen |
-| SVG | `<text>` in the group of their layer |
-| JSON | [In the data](schema/FORMAT.md#drawings-and-notes), and in the picture above. `<view>.ink.png` stays ink alone. |
-| PDF, Review PDF, FDF, DXF | Left out, with a warning |
-
-`Raster.composite(c, strokes, notes)` takes the notes to draw. An export to a format without notes, of views that have some, warns: "Notes aren't in PDF, Review PDF, FDF or DXF. PNG, SVG and JSON have them.", naming only the formats asked for.
-
-`Why` not everywhere: each of those four needs text handling of its own (fonts in PDF, appearance streams in annotations, styles in DXF) and a check in the software that opens it. The owner works in Blender and three.js, which read the JSON.
-
-The library example gets three typed notes, so CI's export of the installed app covers them.
-
-- **Makes false:** nothing. `README.md` "Exports" gains the table's last row.
-
 ### The reading order
 
 *Built by [#11](https://github.com/bardic-inspiration/markup/issues/11).*

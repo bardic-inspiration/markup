@@ -999,7 +999,17 @@
     },
     {
       "layer": "layer-building",
-      "notes": [],
+      "notes": [
+        {
+          "at": [1172,300],
+          "author": "author-ada",
+          "drawing": "s-2t0002",
+          "id": "note-approach-1",
+          "size": 22,
+          "text": "Carry the fins round the new end",
+          "time": "2026-12-22T09:00:00.000Z"
+        }
+      ],
       "strokes": [
         {
           "author": "author-ada",

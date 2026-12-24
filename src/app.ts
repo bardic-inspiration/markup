@@ -26,7 +26,7 @@ import { exportProject } from "./core/export/index.ts";
 import { slug } from "./core/export/select.ts";
 import { allIds, type Bundle, type Files, folderFiles, readZip, withRemovals } from "./core/format.ts";
 import { merge } from "./core/merge.ts";
-import { about } from "./core/notes.ts";
+import { about, shownNotes } from "./core/notes.ts";
 import {
   type Author,
   type Canvas,
@@ -930,7 +930,7 @@ export class App {
     return folderFiles({ project: p, assets: this.assets }, async (c) => {
       let kept = this.previews.get(c);
       if (kept?.key !== shown) {
-        kept = { key: shown, bytes: await raster.composite(c, stacked(p, c)) };
+        kept = { key: shown, bytes: await raster.composite(c, stacked(p, c), shownNotes(p, c)) };
         this.previews.set(c, kept);
       }
       return kept.bytes;
@@ -1034,7 +1034,7 @@ export function commandHost(shell: Shell, version: string, report: (problem: str
     current: () => null,
     async save(path, b) {
       const raster = await rasterOf(b, report, PREVIEW);
-      await shell.saveProject(path, await folderFiles(b, (c) => raster.composite(c, stacked(b.project, c))));
+      await shell.saveProject(path, await folderFiles(b, (c) => raster.composite(c, stacked(b.project, c), shownNotes(b.project, c))));
     },
     write: (folder, files) => shell.writeFiles(folder, "", files),
     raster: (b) => rasterOf(b, report),

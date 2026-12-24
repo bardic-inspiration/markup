@@ -44,14 +44,14 @@ Other hosts can be added by speaking the [connector protocol](connectors/PROTOCO
 
 ## Exports
 
-| Format | What it's for |
-|---|---|
-| PNG, SVG | One picture per view |
-| PDF | All views in one file. Pages that came from a PDF stay vector. |
-| Review PDF | Standard Ink and Line annotations with author, layer and status |
-| FDF | The same annotations alone, to import onto the original PDF |
-| DXF | Linework on layers. Plans are at true size and position. |
-| JSON | `markup.json`, strokes, cameras and images, for agents and scripts |
+| Format | What it's for | Notes |
+|---|---|---|
+| PNG, SVG | One picture per view | Yes |
+| PDF | All views in one file. Pages that came from a PDF stay vector. | No |
+| Review PDF | Standard Ink and Line annotations with author, layer and status | No |
+| FDF | The same annotations alone, to import onto the original PDF | No |
+| DXF | Linework on layers. Plans are at true size and position. | No |
+| JSON | `markup.json`, strokes, cameras and images, for agents and scripts | Yes |
 
 The JSON export explains itself: it carries [a format description](schema/FORMAT.md) and [a JSON Schema](schema/markup-0.2.schema.json). Sketches are meant to be read as rays from one or more cameras, and the description says how.
 
