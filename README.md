@@ -34,7 +34,7 @@ Models: glTF/GLB, OBJ, FBX, STL, DAE and 3DM. Rhino files need saved render mesh
 
 ### Reviewing with other people
 
-*Save a copy to send* writes the project as one `.markup.zip`. The reviewer opens it, draws, sets statuses and sends it back. Open their copy while yours is open and Markup offers to merge it: new ink, notes and views are added, deletions on either side are kept, and the later status wins. Of ink and notes that both copies have, the copy saved later wins: what the other one moved, split, joined or reworded is lost. Everyone needs a version of Markup that reads the same format: this one saves format 0.2 and also opens 0.1.
+*Save a copy to send* writes the project as one `.markup.zip`. The reviewer opens it, draws, sets statuses and sends it back. Open their copy while yours is open and Markup offers to merge it: new ink, notes and views are added, deletions on either side are kept, and the later status wins. Moving, splitting, joining and rewording survive too, whichever copy was saved later. If both copies changed the same line or note, the later change wins. Of view names, captions and layer names, the copy saved later wins. Everyone needs a version of Markup that reads the same format: this one saves format 0.2 and also opens 0.1.
 
 ### Blender
 

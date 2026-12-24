@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as edit from "../src/core/edit.ts";
 import { allIds, type Bundle, type Files, projectFiles, readProject, readZip, withRemovals, zip } from "../src/core/format.ts";
+import { stamp } from "../src/core/changes.ts";
 import { merge } from "../src/core/merge.ts";
 import { mergeNews, run } from "../src/core/commands.ts";
 import { newCanvas, newProject, nextName, type Project, SCHEMA, type Slide, stacked } from "../src/core/model.ts";
@@ -73,6 +74,20 @@ describe("files", () => {
     const shared = (p: Project) => p.canvases[1].strokes.filter((s) => s.id !== "theirs");
     expect(shared(theirs.project)).toEqual(shared(mine.project));
     expect(merge(mine, theirs)).toMatchObject({ strokes: 1, notes: 0 });
+  });
+  it("keeps a move when a 0.1 copy saved later comes back, and takes its new ink", async () => {
+    const b = await sample();
+    const view = b.project.canvases[1];
+    const [line] = view.strokes;
+    const at = "2027-01-01T00:00:00.000Z";
+    const moved = { ...stamp(edit.moveStrokes(b.project, view.id, new Set([line.id]), 5, 0), b.project, at), modified: at };
+    const drawn = edit.addStroke(b.project, view.id, stroke(b.project.layers[0].id, wave(0, 0), { id: "theirs" }));
+    const old = await reads(before(new Map([...projectFiles({ ...drawn, modified: "2027-01-02T00:00:00.000Z" }), ...b.assets])));
+    for (const m of [merge({ ...b, project: moved }, old), merge(old, { ...b, project: moved })]) {
+      const strokes = new Map(m.bundle.project.canvases[1].strokes.map((s) => [s.id, s]));
+      expect(strokes.get(line.id)!.points).toEqual(moved.canvases[1].strokes[0].points);
+      expect(strokes.has("theirs")).toBe(true);
+    }
   });
   it("says what is wrong with a bad 0.1 file", async () => {
     const b = await sample();
@@ -279,12 +294,15 @@ describe("merging a reviewer's copy", () => {
     expect(m.bundle.project.canvases[1].slides.map((s) => [s.id, s.distance])).toEqual([[a, null], [b, null], ["new", 4]]);
     expect(merge(m.bundle, { ...mine, project: theirs }).bundle.project).toEqual(m.bundle.project);
   });
-  it("undoes a join without leaving its distance on the drawing that never had it", async () => {
+  it("keeps a join with its distance, and never leaves that on the drawing without the ink it was for", async () => {
     const mine = await sample();
     const view = mine.project.canvases[1];
     const [a, b] = view.strokes.map((s) => s.id);
     const [early, late] = ["2026-12-22T12:00:00Z", "2026-12-23T12:00:00Z"];
-    const copy = (project: Project, modified: string): Bundle => ({ ...mine, project: { ...project, modified } });
+    const copy = (project: Project, day: string): Bundle => {
+      const modified = `${day}T12:00:00.000Z`;
+      return { ...mine, project: { ...stamp(project, mine.project, modified), modified } };
+    };
     const join = (p: Project) => edit.joinDrawings(p, view.id, new Set([a, b]));
     const distances = (x: Bundle, y: Bundle) => {
       const [m, n] = [merge(x, y), merge(y, x)].map((r) => r.bundle.project.canvases[1]);
@@ -296,13 +314,17 @@ describe("merging a reviewer's copy", () => {
     const far = edit.setSlide(mine.project, view.id, slide(b, 10, late));
     const joined = join(far);
     expect(joined.canvases[1].slides).toEqual([slide(a, 10, late)]);
-    // Joined in the earlier copy: the later one has them apart, and only `b` was moved.
-    expect(distances(copy(joined, "2026-12-24"), copy(far, "2026-12-25"))).toEqual({ [b]: 10 });
-    // Moved in that copy too, so the later one never had the distance.
-    expect(distances(copy(joined, "2026-12-24"), copy(mine.project, "2026-12-25"))).toEqual({});
+    // Joined in the earlier copy. The other left the ink alone, so its slide of `b` has nothing to move.
+    expect(distances(copy(joined, "2026-12-24"), copy(far, "2026-12-25"))).toEqual({ [a]: 10, [b]: 10 });
+    expect(distances(copy(joined, "2026-12-24"), copy(mine.project, "2026-12-25"))).toEqual({ [a]: 10 });
+    // Changed in the later copy, `b` stays apart there, and `a` alone was never given the distance.
+    const nudged = (p: Project) => edit.moveStrokes(p, view.id, new Set([b]), 1, 0);
+    expect(distances(copy(joined, "2026-12-24"), copy(nudged(far), "2026-12-25"))).toEqual({ [b]: 10 });
+    // Set in the copy that joined them too, so the later one never had the distance.
+    expect(distances(copy(joined, "2026-12-24"), copy(nudged(mine.project), "2026-12-25"))).toEqual({});
     // `a` had one of its own, which the join replaced.
     const both = edit.setSlide(far, view.id, slide(a, 5, early));
-    expect(distances(copy(join(both), "2026-12-24"), copy(both, "2026-12-25"))).toEqual({ [a]: 5, [b]: 10 });
+    expect(distances(copy(join(both), "2026-12-24"), copy(nudged(both), "2026-12-25"))).toEqual({ [a]: 5, [b]: 10 });
     // Joined in the later copy, the join holds, and so does its distance.
     expect(distances(copy(joined, "2026-12-25"), copy(far, "2026-12-24"))[a]).toBe(10);
   });
@@ -324,17 +346,21 @@ describe("merging a reviewer's copy", () => {
     const m = merge({ ...mine, project: { ...drawn, modified: "2026-12-24" } }, { ...mine, project: { ...joined, modified: "2026-12-25" } });
     expect(m.bundle.project.canvases[1].slides.find((s) => s.id === b)?.distance).toBe(10);
   });
-  it("undoes joining a part that was split off, without leaving its distance on the rest", async () => {
+  it("leaves no distance on the rest when a part joined back was changed in the later copy", async () => {
     const mine = await sample();
     const view = mine.project.canvases[1];
     const [a] = view.strokes.map((s) => s.id);
     const part = stroke(mine.project.layers[0].id, wave(0, 0), { id: "part", drawing: a });
     const split = edit.splitDrawing(edit.setCanvas(mine.project, view.id, { strokes: [...view.strokes, part] }), view.id, new Set(["part"]));
+    const copy = (p: Project, modified: string): Bundle => ({ ...mine, project: { ...stamp(p, split, modified), modified } });
     const off = split.canvases[1].strokes.at(-1)!.drawing;
     const far = edit.setSlide(split, view.id, slide(off, 9, "2026-12-23T12:00:00Z"));
-    const joined = { ...edit.joinDrawings(far, view.id, new Set([a, "part"])), modified: "2026-12-24" };
-    const m = merge({ ...mine, project: joined }, { ...mine, project: { ...far, modified: "2026-12-25" } });
-    expect(m.bundle.project.canvases[1].slides.map((s) => [s.id, s.distance])).toEqual([[off, 9]]);
+    const joined = copy(edit.joinDrawings(far, view.id, new Set([a, "part"])), "2026-12-24T12:00:00.000Z");
+    const nudged = (p: Project) => copy(edit.moveStrokes(p, view.id, new Set(["part"]), 1, 0), "2026-12-25T12:00:00.000Z");
+    const slides = (theirs: Bundle) => merge(joined, theirs).bundle.project.canvases[1].slides.map((s) => [s.id, s.distance]);
+    expect(slides(nudged(far))).toEqual([[off, 9]]);
+    // Also when the later copy never had the distance, which looks like a split that it made.
+    expect(slides(nudged(split))).toEqual([]);
   });
   it("keeps a drawing on one layer when one copy moved it and the other rubbed part of it out", async () => {
     const mine = await noted();

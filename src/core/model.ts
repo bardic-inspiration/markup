@@ -49,6 +49,8 @@ export interface Stroke {
   author: string;
   /** When the stroke began, ISO 8601. */
   time: string;
+  /** When it was last changed after it was saved or sent, ISO 8601. Absent while it is as first drawn. */
+  changed?: string;
   /** `#rrggbb` */
   color: string;
   /** Lineweight in canvas pixels at pressure 0.5. */
@@ -67,6 +69,8 @@ export interface Note {
   author: string;
   /** When it was written, ISO 8601. */
   time: string;
+  /** When it was last changed after it was saved or sent, ISO 8601. Absent while it is as first written. */
+  changed?: string;
   text: string;
   /** Pin, in canvas pixels. */
   at: Vec2;

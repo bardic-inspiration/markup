@@ -123,6 +123,10 @@
           "type": "string",
           "description": "When the stroke began. ISO 8601, UTC."
         },
+        "changed": {
+          "type": "string",
+          "description": "When it was last changed after it was saved or sent. ISO 8601, UTC. Absent while it is as first drawn. The later one wins a merge."
+        },
         "color": {
           "type": "string",
           "pattern": "^#[0-9a-fA-F]{6}$"
@@ -176,6 +180,10 @@
         "time": {
           "type": "string",
           "description": "When it was written. ISO 8601, UTC."
+        },
+        "changed": {
+          "type": "string",
+          "description": "When it was last changed after it was saved or sent. ISO 8601, UTC. Absent while it is as first written. The later one wins a merge."
         },
         "text": {
           "type": "string"
