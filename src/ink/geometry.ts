@@ -17,6 +17,13 @@ export function hits(points: number[], x: number, y: number, r: number): boolean
   return false;
 }
 
+/** From a point to the nearest part of a path. */
+export function distanceTo(points: number[], x: number, y: number): number {
+  let best = Infinity;
+  for (let i = 0; i < points.length; i += STRIDE) best = Math.min(best, toSegment(points, i, x, y));
+  return Math.sqrt(best);
+}
+
 export type Box = [number, number, number, number];
 
 export function bounds(points: number[]): Box {

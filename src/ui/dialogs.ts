@@ -112,6 +112,8 @@ const KEYS: [string, string][] = [
   ["E", "Erase"],
   ["L, or hold Shift", "Straightedge"],
   ["S", "Select"],
+  ["N", "Note"],
+  ["Enter, Shift+Enter, Escape", "In a note: keep it, start a line, leave it as it was"],
   ["G", "Perspective guides"],
   ["[ and ]", "Lineweight"],
   ["1 to 9", "Ink color"],

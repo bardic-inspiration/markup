@@ -216,6 +216,17 @@ select:focus-visible { outline-offset: -3px; }
 /* Drawing starts at once; the words step aside. */
 body:has(#live:active) .start { opacity: 0; }
 
+/* The open note: its words where they will show, on nothing but their halo. */
+
+#ui .writing {
+  position: absolute; pointer-events: auto; field-sizing: content; resize: none; overflow: hidden; width: auto;
+  min-width: 4em; max-width: min(14.5em, calc(100vw - 16px)); padding: 0; border: 0; border-radius: 0; background: none; color: #000;
+  font: inherit; line-height: 1.25; caret-color: #000; user-select: text; -webkit-user-select: text;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff, 0 0 4px #fff;
+}
+#ui .writing:focus-visible { outline: none; }
+#ui .writing::placeholder { color: var(--quiet); }
+
 /* Messages */
 
 .toast { position: absolute; top: 16px; left: 50%; translate: -50% -8px; max-width: min(560px, 60vw); padding: 11px 18px; background: var(--ink); color: #fff; font-weight: 500; box-shadow: var(--cast); opacity: 0; transition: opacity 0.2s, translate 0.2s ease-out; }

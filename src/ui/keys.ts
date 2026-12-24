@@ -33,6 +33,7 @@ export function bindKeys(app: App, ui: Ui) {
     b: tool("pen"),
     e: tool("erase"),
     s: tool("select"),
+    n: tool("note"),
     l: () => {
       app.ruler = !app.ruler;
       app.tool = "pen";

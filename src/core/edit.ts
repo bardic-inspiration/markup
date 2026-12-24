@@ -2,6 +2,7 @@
 
 import { bounds, lassoed, rubOut } from "../ink/geometry.ts";
 import { drawingFor } from "./drawings.ts";
+import { about } from "./notes.ts";
 import {
   type Author,
   type Base,
@@ -15,6 +16,7 @@ import {
   newId,
   newLayer,
   nextName,
+  type Note,
   paperScale,
   type Project,
   type Sheet,
@@ -178,6 +180,34 @@ export function joinDrawings(p: Project, canvas: string, ids: Set<string>): Proj
     notes: c.notes.map((n) => (joined.has(n.drawing ?? "") ? { ...n, drawing: into } : n)),
     slides: [...c.slides.filter((s) => !joined.has(s.id)), ...(slide ? [{ ...slide, id: into }] : [])],
   });
+}
+
+/* Notes */
+
+const hundredths = (v: number) => Math.round(v * 100) / 100;
+
+/** Adds a note. An empty one isn't kept. */
+export function addNote(p: Project, canvas: string, n: Note): Project {
+  const text = n.text.trimEnd();
+  return text ? setCanvas(p, canvas, (c) => ({ ...c, notes: [...c.notes, { ...n, text }] })) : p;
+}
+
+export const removeNote = (p: Project, canvas: string, id: string): Project =>
+  setCanvas(p, canvas, (c) => ({ ...c, notes: c.notes.filter((n) => n.id !== id) }));
+
+/** Changes what a note says. Emptied, it goes. */
+export function setNote(p: Project, canvas: string, id: string, to: string): Project {
+  const note = findCanvas(p, canvas)?.notes.find((n) => n.id === id);
+  const text = to.trimEnd();
+  if (!note || note.text === text) return p;
+  if (!text) return removeNote(p, canvas, id);
+  return setCanvas(p, canvas, (c) => ({ ...c, notes: patch(c.notes, id, { text }) }));
+}
+
+/** Moves a note's pin, which ties it to whatever it lands beside. `active` is the layer for a note on the view. */
+export function moveNote(p: Project, canvas: string, id: string, to: Vec2, active: string): Project {
+  const at: Vec2 = [hundredths(to[0]), hundredths(to[1])];
+  return setCanvas(p, canvas, (c) => ({ ...c, notes: patch(c.notes, id, { at, ...about(p, c, at, active) }) }));
 }
 
 /* Layers */

@@ -221,12 +221,13 @@ The export controls are simple: one button and a choice of formats, like Save As
 
 ### 5.6 Words behind a sketch (Decided)
 
-The app doesn't collect the meaning of a sketch. People write their own prompt and attach the files, or they work in a well-documented repository where the markups are just another layer.
+Notes collect the meaning of a sketch in the author's own words, and the app doesn't interpret them. People may also write their own prompt and attach the files, or work in a well-documented repository where the markups are just another layer.
 
 **Proposal:**
 - Every export is self-describing: a schema version and a short plain-language format description travel with it.
 - Layer and view names carry most of the intent.
 - An optional one-line caption per canvas is available, never required.
+- A note is a few typed words pinned to the canvas, usually about a drawing: "volume, roof, plinth". Notes are never required either.
 
 ---
 
@@ -545,3 +546,6 @@ The [format](../schema/FORMAT.md) keeps three things beside the ink: which strok
 - **Select picks what was drawn as one thing.** A tap picks the drawing, a second tap the one line, and a lasso the lines inside it. Drawings show only when picked: a list of them is one more panel for something people rarely need.
 - **The grouping can be put right.** *Split off* gives part of a drawing a new id, without its notes or slide. *Join* makes drawings on one layer into one: it takes the id of the earliest, all their notes and the latest slide.
 - **A note has no review status.** The view's covers it: two places to say "done" would disagree.
+- **Making and changing a note.** A tap with the Note tool (`N`), beside Select in the bar, sets the pin and opens a text field there. Enter or a press elsewhere keeps it, Shift+Enter starts a line, Escape leaves things as they were, and an empty note isn't kept. A tap on a note, with Note or Select, opens it; its bar has Delete. Dragging the pin moves it. Making, editing, moving and deleting are one undo step each.
+- **What a note is about** is chosen when its pin is put down: the nearest visible drawing within 2.5% of the canvas width, on whose layer the note goes, or else the view, on the active layer. While a note is open, its drawing has the selection's dashed box.
+- **How a note looks.** Black Host Grotesk with a white halo, up and to the right of a small black dot, or on the side with room. No card and no color. Lines break at 32 characters between words (`noteLines` in `src/core/notes.ts`, for every renderer), so nothing has to measure text for them to agree. It is 15 screen pixels high when made, stored in canvas pixels as a lineweight is. Notes hide with their layer and work the same on sheets.
