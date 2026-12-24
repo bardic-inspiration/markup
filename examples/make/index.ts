@@ -5,6 +5,7 @@
  */
 
 import { type Canvas, type Model, newProject, type Pose, type Project, type Stroke, type Vec2, type Vec3 } from "../../src/core/model.ts";
+import { assignDrawings } from "../../src/core/drawings.ts";
 import { type Files, projectFiles } from "../../src/core/format.ts";
 import { BACK, chair, HALF, SEAT } from "./chair.ts";
 import { BAR, COURT, FLOOR, library, TREES } from "./library.ts";
@@ -29,7 +30,7 @@ const layer = (id: string, name: string, more = {}) =>
 
 function view(id: string, name: string, caption: string, pose: Pose, status: Canvas["review"]["status"], strokes: Stroke[]): Canvas {
   const review = { status, by: status === "open" ? null : BEN.name, at: status === "open" ? null : BEGAN };
-  return { id: `view-${id}`, name, caption, base: null, size: SIZE, pose, host: null, guides: [], review, created: BEGAN, strokes };
+  return assignDrawings({ id: `view-${id}`, name, caption, base: null, size: SIZE, pose, host: null, guides: [], review, created: BEGAN, strokes, notes: [], slides: [] });
 }
 
 function project(id: string, name: string, more: Pick<Project, "layers" | "canvases">): Project {

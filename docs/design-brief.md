@@ -532,3 +532,14 @@ Two additions support answers 4 and 6:
 - **A camera a program can use.** Every exported view carries its camera as numbers and matrices, and separate images of the view, the ink and both. `FORMAT.md` says how to turn a stroke into rays.
 
 Not verified yet: a round trip of the review PDF in Revu (R3), and the Unity and Unreal conventions in the connector protocol.
+
+### Drawings, notes and distances
+
+The [format](../schema/FORMAT.md) keeps three things beside the ink: which strokes were drawn as one thing, notes, and distances set by hand.
+
+- **What makes a drawing.** A stroke joins the last drawing on its canvas when it has the same layer and author, starts within 4 seconds of that drawing's last point, and comes within 1.6% of the canvas width or 13% of the extent of the two together, whichever is more. Otherwise it starts one. This is settled when the pen lifts and never revisited. On the sketches of the spike it agrees with 30 of 37 choices its prototype and user made. The prototype also recognized heads and bodies; the app doesn't interpret what is drawn.
+- **A drawing is named after its first stroke**, so two copies of a 0.1 project get the same drawings when each is opened, and still merge.
+- **Notes point at a drawing, not at strokes.** Erasing gives the pieces of a stroke new ids, and the pieces keep their drawing.
+- **Words outlive lines.** Deleting ink keeps the notes about it, which then read as notes on the view. If the ink comes back, so does the tie. Deleting a layer deletes its notes.
+- **A drawing is always on one layer.** Moving it takes its notes along, and moving part of it splits that part off. When one copy moved a drawing and the other rubbed part of it out, merging puts all of it on the later copy's layer.
+- **A note has no review status.** The view's covers it: two places to say "done" would disagree.

@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/bardic-inspiration/markup/schema/markup-0.1.schema.json",
-  "title": "Markup 0.1",
+  "$id": "https://github.com/bardic-inspiration/markup/schema/markup-0.2.schema.json",
+  "title": "Markup 0.2",
   "description": "markup.json, the structured export. Project files are described by $defs/project and $defs/canvas.",
   "$ref": "#/$defs/export",
   "$defs": {
@@ -97,6 +97,7 @@
       "type": "object",
       "required": [
         "id",
+        "drawing",
         "author",
         "time",
         "color",
@@ -108,6 +109,11 @@
       "properties": {
         "id": {
           "$ref": "#/$defs/id"
+        },
+        "drawing": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The drawing it belongs to: strokes made as one thing."
         },
         "author": {
           "type": "string",
@@ -144,6 +150,89 @@
           },
           "minItems": 4,
           "description": "Flat list, four numbers per point: x, y, pressure (0 to 1), milliseconds since the stroke began. Canvas pixels, origin top left, y down."
+        }
+      }
+    },
+    "note": {
+      "type": "object",
+      "description": "A few typed words pinned to the canvas.",
+      "required": [
+        "id",
+        "author",
+        "time",
+        "text",
+        "at",
+        "size",
+        "drawing"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "author": {
+          "type": "string",
+          "description": "Id of an author, or empty."
+        },
+        "time": {
+          "type": "string",
+          "description": "When it was written. ISO 8601, UTC."
+        },
+        "text": {
+          "type": "string"
+        },
+        "at": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Pin, canvas pixels."
+        },
+        "size": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Text height in canvas pixels."
+        },
+        "drawing": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The drawing it is about, or null for a note on the view. A drawing with no strokes left counts as null."
+        }
+      }
+    },
+    "slide": {
+      "type": "object",
+      "description": "How far away someone put a drawing.",
+      "required": [
+        "id",
+        "distance",
+        "author",
+        "time"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "The drawing."
+        },
+        "distance": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Along the view axis to the middle of the drawing's box, in project units. Null once it is reset."
+        },
+        "author": {
+          "type": "string",
+          "description": "Id of an author, or empty."
+        },
+        "time": {
+          "type": "string",
+          "description": "When it was set or reset. ISO 8601, UTC. The later one wins a merge."
         }
       }
     },
@@ -389,7 +478,7 @@
       ],
       "properties": {
         "schema": {
-          "const": "markup/0.1"
+          "const": "markup/0.2"
         },
         "id": {
           "$ref": "#/$defs/id"
@@ -488,11 +577,12 @@
         "guides",
         "review",
         "created",
+        "slides",
         "layers"
       ],
       "properties": {
         "schema": {
-          "const": "markup/0.1"
+          "const": "markup/0.2"
         },
         "id": {
           "$ref": "#/$defs/id"
@@ -547,14 +637,22 @@
           "type": "string",
           "description": "ISO 8601, UTC."
         },
+        "slides": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/slide"
+          },
+          "description": "Distances set by hand. One for a drawing with no strokes is ignored."
+        },
         "layers": {
           "type": "array",
-          "description": "Ink grouped by layer.",
+          "description": "Ink and notes grouped by layer.",
           "items": {
             "type": "object",
             "required": [
               "layer",
-              "strokes"
+              "strokes",
+              "notes"
             ],
             "properties": {
               "layer": {
@@ -564,6 +662,12 @@
                 "type": "array",
                 "items": {
                   "$ref": "#/$defs/stroke"
+                }
+              },
+              "notes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/note"
                 }
               }
             }
@@ -676,7 +780,7 @@
       ],
       "properties": {
         "schema": {
-          "const": "markup/0.1"
+          "const": "markup/0.2"
         },
         "format": {
           "type": "string",
@@ -831,7 +935,7 @@
         },
         "markups": {
           "type": "array",
-          "description": "What was drawn, by layer, then by view.",
+          "description": "What was drawn and written, by layer, then by view.",
           "items": {
             "type": "object",
             "required": [
@@ -849,7 +953,8 @@
                   "required": [
                     "view",
                     "strokes",
-                    "bounds"
+                    "bounds",
+                    "notes"
                   ],
                   "properties": {
                     "view": {
@@ -859,13 +964,43 @@
                       "type": "integer"
                     },
                     "bounds": {
-                      "type": "array",
+                      "type": [
+                        "array",
+                        "null"
+                      ],
                       "items": {
                         "type": "number"
                       },
                       "minItems": 4,
                       "maxItems": 4,
-                      "description": "Left, top, right, bottom of the ink, canvas pixels."
+                      "description": "Left, top, right, bottom of the ink, canvas pixels. Null where the layer has notes and no ink."
+                    },
+                    "notes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "id",
+                          "text",
+                          "drawing"
+                        ],
+                        "properties": {
+                          "id": {
+                            "$ref": "#/$defs/id"
+                          },
+                          "text": {
+                            "type": "string"
+                          },
+                          "drawing": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "pattern": "^[A-Za-z0-9_-]+$",
+                            "description": "The drawing it is about, or null for a note on the view. A drawing with no strokes left counts as null."
+                          }
+                        }
+                      }
                     }
                   }
                 }

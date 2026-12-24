@@ -1,6 +1,7 @@
 /** The structured export: `markup.json` and the files it points to. For agents and scripts. */
 
 import { projectionMatrix, viewMatrix } from "../camera.ts";
+import { drawingOf } from "../drawings.ts";
 import { inkBounds } from "../edit.ts";
 import { canvasFile, type Files, FORMAT, schema, stringify, text, validate } from "../format.ts";
 import { type Canvas, type Pose, type Project, SCHEMA } from "../model.ts";
@@ -34,7 +35,7 @@ export async function toStructured(p: Project, sel: Selection, raster: Raster): 
       images.push({ layers: v.layers.map((l) => l.id), image, ink });
     }
     const strokes = `canvases/${name}.json`;
-    const chosen: Canvas = { ...c, strokes: c.strokes.filter((s) => only.has(s.layer)) };
+    const chosen: Canvas = { ...c, strokes: c.strokes.filter((s) => only.has(s.layer)), notes: c.notes.filter((n) => only.has(n.layer)) };
     files.set(strokes, text(`${stringify(canvasFile(chosen, [...only]))}\n`));
     views.push({
       id: c.id,
@@ -64,7 +65,10 @@ export async function toStructured(p: Project, sel: Selection, raster: Raster): 
         layer: l.id,
         views: sel.canvases.flatMap((c) => {
           const strokes = c.strokes.filter((s) => s.layer === l.id);
-          return strokes.length ? [{ view: c.id, strokes: strokes.length, bounds: inkBounds(strokes)! }] : [];
+          const notes = c.notes.filter((n) => n.layer === l.id).map((n) => ({ id: n.id, text: n.text, drawing: drawingOf(c, n) }));
+          return strokes.length || notes.length
+            ? [{ view: c.id, strokes: strokes.length, bounds: inkBounds(strokes), notes }]
+            : [];
         }),
       }))
       .filter((m) => m.views.length),

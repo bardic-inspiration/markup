@@ -2,7 +2,7 @@
 
 import { type Frame, frameAt, placeFrame } from "./canvas/frames.ts";
 import type { ToolName } from "./canvas/tools.ts";
-import { type Command, count, type Host, isZip, type Result, run } from "./core/commands.ts";
+import { type Command, count, type Host, isZip, mergeNews, type Result, run } from "./core/commands.ts";
 import {
   add,
   asParallel,
@@ -30,6 +30,7 @@ import {
   type Author,
   type Canvas,
   type Display,
+  isEmpty,
   isSheet,
   type Layer,
   type Linetype,
@@ -163,7 +164,7 @@ export class App {
   }
   get unsaved() {
     const { bases, canvases } = this.project;
-    const untouched = !this.path && bases.every((b) => b.kind === "blank") && canvases.every((c) => !c.strokes.length);
+    const untouched = !this.path && bases.every((b) => b.kind === "blank") && canvases.every(isEmpty);
     return this.project !== this.saved && !untouched;
   }
   /** What draw mode will open from here. */
@@ -496,12 +497,12 @@ export class App {
     this.goTo(id);
   }
 
-  /** A new canvas nobody drew on is dropped on the way out. */
+  /** A new canvas nobody drew or wrote on is dropped on the way out. */
   private leaveCanvas() {
     const c = this.canvas;
     this.setOffer(null);
     this.selection = new Set();
-    if (c && c.id === this.fresh && !c.strokes.length) {
+    if (c && c.id === this.fresh && isEmpty(c)) {
       this.attached = null;
       this.show((p) => edit.removeCanvas(p, c.id));
     }
@@ -701,11 +702,7 @@ export class App {
         const m = merge({ project: this.project, assets: this.assets }, bundle);
         for (const [k, v] of m.bundle.assets) this.assets.set(k, v);
         this.store.apply(() => m.bundle.project, this.attached);
-        this.prompts.say(
-          m.strokes || m.canvases
-            ? `Merged ${count(m.strokes, "stroke")}${m.canvases ? ` and ${count(m.canvases, "new view")}` : ""}.`
-            : "Merged. There was nothing new in this copy.",
-        );
+        this.prompts.say(mergeNews(m));
         return;
       }
       if (choice !== "open") return;

@@ -54,7 +54,7 @@ const base = tones("images/courtyard-approach.base.png");
 must(base.gray > 0.1 && base.red === 0, "the base picture should have the model and no ink");
 
 const index = JSON.parse(read("markup.json"));
-must(index.schema === "markup/0.1" && index.views.length === 3 && index.markups.length === 3, "markup.json is incomplete");
+must(index.schema === "markup/0.2" && index.views.length === 3 && index.markups.length === 3, "markup.json is incomplete");
 for (const v of index.views) for (const f of [v.base_image, v.strokes, ...v.images.flatMap((i) => [i.image, i.ink])]) statSync(join(folder, f));
 for (const f of ["courtyard-library.pdf", "courtyard-library.review.pdf"]) must(read(f).toString("latin1", 0, 5) === "%PDF-", `${f} is not a PDF`);
 must(read("site-plan.dxf").toString().trimEnd().endsWith("EOF"), "the DXF is cut off");

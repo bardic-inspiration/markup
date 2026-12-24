@@ -1,10 +1,12 @@
 /** Every change to a project, as a function from one project to the next. Nothing is mutated. */
 
 import { bounds, lassoed, rubOut } from "../ink/geometry.ts";
+import { drawingFor } from "./drawings.ts";
 import {
   type Author,
   type Base,
   type Canvas,
+  isEmpty,
   isSheet,
   type Layer,
   type LayerKind,
@@ -42,8 +44,9 @@ export const removeCanvas = (p: Project, id: string): Project => ({
 
 /* Strokes */
 
+/** Adds a finished stroke, and settles which drawing it belongs to. */
 export const addStroke = (p: Project, canvas: string, s: Stroke): Project =>
-  setCanvas(p, canvas, (c) => ({ ...c, strokes: [...c.strokes, s] }));
+  setCanvas(p, canvas, (c) => ({ ...c, strokes: [...c.strokes, { ...s, drawing: drawingFor(c, s) }] }));
 
 /** Rub out within a disc: whole strokes, or only what the disc covers. Hidden layers are left alone. */
 export function erase(p: Project, canvas: string, at: Vec2, radius: number, whole: boolean): Project {
@@ -79,21 +82,43 @@ export function lasso(p: Project, c: Canvas, loop: Vec2[]): Set<string> {
 const setStrokes = (p: Project, canvas: string, ids: Set<string>, change: (s: Stroke) => Stroke[]): Project =>
   setCanvas(p, canvas, (c) => ({ ...c, strokes: c.strokes.flatMap((s) => (ids.has(s.id) ? change(s) : [s])) }));
 
-export const moveStrokes = (p: Project, canvas: string, ids: Set<string>, dx: number, dy: number): Project =>
-  setStrokes(p, canvas, ids, (s) => [
-    {
-      ...s,
-      points: s.points.map((v, i) =>
-        i % STRIDE === 0 ? Math.round((v + dx) * 100) / 100 : i % STRIDE === 1 ? Math.round((v + dy) * 100) / 100 : v,
-      ),
-    },
-  ]);
+/** The drawings that `ids` touch, and whether they hold all of each. */
+function wholes(c: Canvas, ids: Set<string>): Map<string, boolean> {
+  const whole = new Map(c.strokes.filter((s) => ids.has(s.id)).map((s) => [s.drawing, true]));
+  for (const s of c.strokes) if (whole.has(s.drawing) && !ids.has(s.id)) whole.set(s.drawing, false);
+  return whole;
+}
 
+/** Moves strokes. Notes go along when the whole of their drawing does. */
+export function moveStrokes(p: Project, canvas: string, ids: Set<string>, dx: number, dy: number): Project {
+  const by = (v: number, d: number) => Math.round((v + d) * 100) / 100;
+  const next = setStrokes(p, canvas, ids, (s) => [
+    { ...s, points: s.points.map((v, i) => (i % STRIDE === 0 ? by(v, dx) : i % STRIDE === 1 ? by(v, dy) : v)) },
+  ]);
+  return setCanvas(next, canvas, (c) => {
+    const whole = wholes(c, ids);
+    return { ...c, notes: c.notes.map((n) => (whole.get(n.drawing ?? "") ? { ...n, at: [by(n.at[0], dx), by(n.at[1], dy)] } : n)) };
+  });
+}
+
+/** Removes strokes. Notes about them stay. */
 export const removeStrokes = (p: Project, canvas: string, ids: Set<string>): Project =>
   setStrokes(p, canvas, ids, () => []);
 
+/** Moves strokes to another layer. A whole drawing takes its notes along; part of one becomes a drawing of its own. */
 export const relayerStrokes = (p: Project, canvas: string, ids: Set<string>, layer: string): Project =>
-  setStrokes(p, canvas, ids, (s) => [{ ...s, layer }]);
+  setCanvas(p, canvas, (c) => {
+    const moving = c.strokes.filter((s) => ids.has(s.id) && s.layer !== layer);
+    const whole = wholes(c, new Set(moving.map((s) => s.id)));
+    const becomes = new Map([...whole].map(([drawing, all]) => [drawing, all ? drawing : newId("d")]));
+    return {
+      ...c,
+      strokes: c.strokes.map((s) =>
+        ids.has(s.id) && s.layer !== layer ? { ...s, layer, drawing: becomes.get(s.drawing)! } : s,
+      ),
+      notes: c.notes.map((n) => (whole.get(n.drawing ?? "") ? { ...n, layer } : n)),
+    };
+  });
 
 /* Layers */
 
@@ -129,14 +154,16 @@ export function showLayer(p: Project, id: string, visible: boolean): Project {
   };
 }
 
-/** Removes a layer and its ink. The last layer stays. */
+/** Removes a layer with its ink and notes. The last layer stays. */
 export function removeLayer(p: Project, id: string): Project {
   if (p.layers.length < 2) return p;
   return {
     ...p,
     layers: p.layers.filter((l) => l.id !== id),
     canvases: p.canvases.map((c) =>
-      c.strokes.some((s) => s.layer === id) ? { ...c, strokes: c.strokes.filter((s) => s.layer !== id) } : c,
+      [...c.strokes, ...c.notes].some((t) => t.layer === id)
+        ? { ...c, strokes: c.strokes.filter((s) => s.layer !== id), notes: c.notes.filter((n) => n.layer !== id) }
+        : c,
     ),
   };
 }
@@ -157,9 +184,9 @@ export interface Box3 {
 
 const GAP = 0.08;
 
-/** Without blank sheets nobody has drawn on. They make way for whatever is opened next. */
+/** Without blank sheets nobody has drawn or written on. They make way for whatever is opened next. */
 function dropBlanks(p: Project): Project {
-  const spare = p.bases.filter((b) => b.kind === "blank" && !p.canvases.some((c) => c.base === b.id && c.strokes.length));
+  const spare = p.bases.filter((b) => b.kind === "blank" && !p.canvases.some((c) => c.base === b.id && !isEmpty(c)));
   return spare.reduce((q, b) => removeBase(q, b.id), p);
 }
 

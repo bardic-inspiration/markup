@@ -6,7 +6,7 @@ import { nearestAci } from "../src/core/export/dxf.ts";
 import { exportProject, FORMATS, type Format } from "../src/core/export/index.ts";
 import { apply } from "../src/core/export/annotations.ts";
 import { pageMatrix } from "../src/core/export/pdf.ts";
-import { pdf, raster, sample, stroke, wave } from "./helpers.ts";
+import { note, pdf, raster, sample, stroke, wave } from "./helpers.ts";
 
 const all = Object.keys(FORMATS) as Format[];
 const decode = (b?: Uint8Array) => new TextDecoder().decode(b);
@@ -38,6 +38,37 @@ it("writes every format in one go", async () => {
       "view-01.svg",
     ].sort(),
   );
+});
+
+it("lists notes by layer, then by view, in markup.json", async () => {
+  const b = await sample();
+  const view = b.project.canvases[1];
+  const [line] = view.strokes;
+  const [ink] = b.project.layers;
+  const words = edit.addLayer(b.project, "topic");
+  const hidden = edit.addLayer(words.project, "topic");
+  const p = edit.setCanvas(edit.showLayer(hidden.project, hidden.layer.id, false), view.id, {
+    notes: [
+      note(ink.id, { id: "roof", text: "Roof", drawing: line.id }),
+      note(ink.id, { id: "gone", text: "Pier", drawing: "s-erased" }),
+      note(words.layer.id, { id: "view", text: "Too tall" }),
+      note(hidden.layer.id, { id: "secret" }),
+    ],
+  });
+  const { files } = await exportProject({ ...b, project: p }, { formats: ["json"] }, raster);
+  const { markups, schema } = JSON.parse(decode(files.get("markup.json")));
+  expect(schema).toBe("markup/0.2");
+  expect(markups).toHaveLength(2);
+  const there = markups[0].views.find((v: { view: string }) => v.view === view.id);
+  expect(there).toMatchObject({ strokes: 2, bounds: expect.any(Array) });
+  expect(there.notes).toEqual([
+    { id: "roof", text: "Roof", drawing: line.id },
+    { id: "gone", text: "Pier", drawing: null },
+  ]);
+  expect(markups[1].views).toEqual([
+    { view: view.id, strokes: 0, bounds: null, notes: [{ id: "view", text: "Too tall", drawing: null }] },
+  ]);
+  expect(decode(files.get("canvases/view-01.json"))).not.toContain("secret");
 });
 
 describe("options", () => {
