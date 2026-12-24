@@ -88,7 +88,7 @@ export function merge(ours: Bundle, theirs: Bundle): Merged {
     for (const part of PARTS) {
       const d = when(y.changed?.[part]) - when(x.changed?.[part]);
       const [won, lost] = (d ? d > 0 : newer) ? [y, x] : [x, y];
-      if (won === y) t = withPart(t, part, y);
+      if (won === y && (d || differs(part, x, y))) t = withPart(t, part, y);
       if (part === "group" && !kept.has(won.layer) && kept.has(lost.layer)) t = { ...t, layer: lost.layer };
     }
     return t;

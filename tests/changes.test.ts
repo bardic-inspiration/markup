@@ -497,8 +497,9 @@ afterEach(() => vi.restoreAllMocks());
 const seeds = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
 
 describe("random edits to copies", () => {
-  it("merge the same both ways, on one layer per drawing, with no distance on ink it wasn't given to", () => {
-    for (const seed of seeds(4000)) {
+  // In four parts, so that each stays well within the time a test has on a slow machine.
+  it.each([0, 1000, 2000, 3000])("merge the same both ways, on one layer per drawing, with no distance on ink it wasn't given to (seeds after %i)", (after) => {
+    for (const seed of seeds(1000).map((n) => n + after)) {
       const [x, y] = copies(seed, 2);
       const m = merge(x.p, y.p);
       const other = merge(y.p, x.p);

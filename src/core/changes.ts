@@ -19,6 +19,7 @@ export function differs(part: Part, a: Item, b: Item): boolean {
   const other = fields(b, part);
   return fields(a, part).some((x, i) => {
     const y = other[i];
+    if (x === y) return false;
     return Array.isArray(x) && Array.isArray(y) ? x.length !== y.length || x.some((v, k) => v !== y[k]) : x !== y;
   });
 }
@@ -50,9 +51,10 @@ function penAt(points: number[], ms: number): Vec2 {
  * piece keeps the moment each of its points was drawn, so the two are compared at the same moments.
  */
 export function pieceShift(piece: Stroke, line: Stroke): Vec2 | null {
+  if (piece.author !== line.author || piece.color !== line.color) return null;
   const late = when(piece.time) - when(line.time);
   const long = line.points[line.points.length - 1];
-  if (piece.author !== line.author || piece.color !== line.color || !(late >= 0 && late <= long && long > 0)) return null;
+  if (!(late >= 0 && late <= long && long > 0)) return null;
   // Rubbing out rounds the moment of a cut, each time it goes over it, and that adds up on a ruled line.
   const slack = Math.max(1, (long / (line.points.length / STRIDE - 1)) * 0.02);
   const apart: { by: Vec2; within: number }[] = [];
