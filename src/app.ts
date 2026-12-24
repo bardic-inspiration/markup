@@ -1,6 +1,7 @@
 /** The running app: what is open, where you are looking, and what the pen does. */
 
 import { type Frame, frameAt, markerAt, placeFrame } from "./canvas/frames.ts";
+import { layNotes, NOTE_SIZE, type ShownNote, shownNoteAt } from "./canvas/notes.ts";
 import type { ToolName } from "./canvas/tools.ts";
 import { type Command, count, type Host, isZip, mergeNews, type Result, run } from "./core/commands.ts";
 import {
@@ -18,6 +19,7 @@ import {
   standardView,
   straighten,
   throughWindow,
+  toNdc,
   type Zoom,
 } from "./core/camera.ts";
 import * as edit from "./core/edit.ts";
@@ -26,7 +28,7 @@ import { exportProject } from "./core/export/index.ts";
 import { slug } from "./core/export/select.ts";
 import { allIds, type Bundle, type Files, folderFiles, readZip, withRemovals } from "./core/format.ts";
 import { merge } from "./core/merge.ts";
-import { about, shownNotes } from "./core/notes.ts";
+import { about, noteSpots, shownNotes } from "./core/notes.ts";
 import {
   type Author,
   type Canvas,
@@ -96,9 +98,6 @@ export interface Nudge {
 /** How near a tap has to be to placed ink, in screen pixels. */
 const REACH = 10;
 
-/** Text height of a new note, in screen pixels. */
-const NOTE_SIZE = 15;
-
 /** How long a view has to be still before the slow, good drawing starts. */
 const STILL_MS = 110;
 const FLIGHT_MS = 520;
@@ -167,6 +166,7 @@ export class App {
   private flight = 0;
   private depths = new Map<string, { key: string; depth: number }>();
   private placing = this.newPlacing();
+  private surfaces = new Map<string, { key: string; depth: number | null }>();
   private lines: { key: string; lines: Path2D; hatch: Path2D } | null = null;
 
   constructor(shell: Shell, stage: Stage, config: Config) {
@@ -885,8 +885,13 @@ export class App {
     return frameAt(this.frames(), x, y)?.canvas.id ?? null;
   }
 
-  /** A tap in camera mode: a frame's marker goes to its view, then placed ink picks its drawing, then a frame. */
+  /**
+   * A tap in camera mode. A note goes to its view first, as it is drawn over everything else; then a
+   * frame's marker does, then placed ink picks its drawing, then the rest of a frame.
+   */
   tap(at: Vec2) {
+    const noted = shownNoteAt(this.modelNotes(), at);
+    if (noted) return this.goTo(noted.spot.canvas);
     const marked = markerAt(this.frames(), ...at)?.canvas.id;
     if (marked) return this.goTo(marked);
     if (this.tapInk(at)) return;
@@ -894,6 +899,31 @@ export class App {
     if (id) this.goTo(id);
     else this.endNudge(false);
   }
+
+  /** The notes in the model as camera mode has them on screen. They show with the ink. */
+  modelNotes(): ShownNote[] {
+    if (this.mode !== "camera" || !this.hasModels || !(this.inkInModel || this.nudge)) return [];
+    const spots = noteSpots(this.project, this.places(), this.surfaceUnder, (c) => this.depthOf(c));
+    return layNotes(spots, this.camera, this.window);
+  }
+
+  /** How far along its view's axis the model is under a canvas pixel. Kept, as the view is painted while it moves. */
+  private surfaceUnder = (c: Canvas, at: Vec2, note: Note): number | null => {
+    const key = `${serialOf(c.pose)} ${this.contents.version} ${c.size} ${at}`;
+    const known = this.surfaces.get(note.id);
+    if (known?.key === key) return known.depth;
+    const { origin, direction } = ray(c.pose, toNdc(c.size, ...at));
+    // A parallel view also shows what is behind its eye, so its sight lines start further back.
+    let back = 0;
+    if (c.pose.projection === "parallel") {
+      const { center, radius } = this.stage.sphere(false);
+      back = Math.hypot(...center.map((v, i) => v - origin[i])) + radius;
+    }
+    const hit = this.stage.hit(add(origin, mul(direction, -back)), direction);
+    const depth = hit === null ? null : hit - back;
+    this.surfaces.set(note.id, { key, depth });
+    return depth;
+  };
 
   /* People and pens */
 
@@ -935,6 +965,7 @@ export class App {
     this.nudge = null;
     this.lines = null;
     this.depths.clear();
+    this.surfaces.clear();
     this.savedIds = path ? allIds(bundle.project) : new Set();
     this.store.reset(bundle.project);
     this.saved = this.project;

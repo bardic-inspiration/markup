@@ -18,14 +18,6 @@ The evidence is a spike: [its brief](https://github.com/bardic-inspiration/marku
 
 A decision marked `Why:` was the agent's call unless it names the owner, and can be reversed.
 
-### Notes in camera mode
-
-*Built by [#17](https://github.com/bardic-inspiration/markup/issues/17).*
-
-A note about a placed drawing shows beside that ink in the model, so words from several views gather around the same part. A note about the view, or about ink that isn't placed, marks the surface under its pin; where there is none, it stays on its film. Notes that would overlap stack. A tap flies to the note's own view.
-
-They show and hide with "Ink in the model".
-
 ### Places in the JSON export
 
 *Built by [#18](https://github.com/bardic-inspiration/markup/issues/18).*

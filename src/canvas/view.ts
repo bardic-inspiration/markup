@@ -8,7 +8,7 @@ import { shownNotes } from "../core/notes.ts";
 import { drawSketch } from "../scene/raster.ts";
 import { drawFilm, drawFrame } from "./frames.ts";
 import { drawStrokes, drawWarped, warp } from "./ink.ts";
-import { drawNotes, drawPin } from "./notes.ts";
+import { drawModelNotes, drawNotes, drawPin } from "./notes.ts";
 import { drawNudge } from "./nudge.ts";
 import { drawArms, drawRubber, type Press, selectionBox } from "./tools.ts";
 
@@ -79,6 +79,7 @@ export class View {
     if (app.mode === "camera") {
       this.paintFrames();
       drawNudge(ink, app);
+      drawModelNotes(ink, app.modelNotes());
     }
   }
 

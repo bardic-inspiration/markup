@@ -1,7 +1,10 @@
 /** Notes: how their words break, where they show, and what they are about. */
 
 import { distanceTo } from "../ink/geometry.ts";
-import { type Canvas, type Layer, type Note, type Project, type Vec2, visibleLayers } from "./model.ts";
+import { add, mul, ray, toNdc } from "./camera.ts";
+import { drawingOf } from "./drawings.ts";
+import { type Canvas, type Layer, type Note, type Project, STRIDE, type Vec2, type Vec3, visibleLayers } from "./model.ts";
+import type { Place } from "./place/index.ts";
 
 /** Characters in a line of a note. */
 const LINE = 32;
@@ -102,4 +105,84 @@ export function noteHit(p: Project, c: Canvas, [x, y]: Vec2, radius: number): { 
     return x >= x0 && x <= x1 && y >= y0 && y <= y1;
   });
   return words ? { note: words, part: "words" } : null;
+}
+
+/** Where a note is in the model. */
+export interface Spot {
+  note: Note;
+  canvas: string;
+  /** Beside its placed drawing, on the surface under its pin, or on its canvas's film. */
+  on: "drawing" | "surface" | "film";
+  at: Vec3;
+}
+
+/** The point of a placed drawing's ink that was drawn nearest a pin, or null when none of it is there. */
+function inkNear(c: Canvas, place: Place, [x, y]: Vec2): Vec3 | null {
+  let found: Vec3 | null = null;
+  let near = Infinity;
+  for (const { id, points } of place.strokes) {
+    const drawn = c.strokes.find((s) => s.id === id)?.points;
+    if (!drawn) continue;
+    points.forEach((v, i) => {
+      const d = Math.hypot(drawn[i * STRIDE] - x, drawn[i * STRIDE + 1] - y);
+      if (d < near) [near, found] = [d, v];
+    });
+  }
+  return found;
+}
+
+/**
+ * Where the notes on visible layers are in the model. `surface` is how far along its view's axis the
+ * model is under a canvas pixel, or null where there is none; `film` is how far a canvas's film hangs.
+ */
+export function noteSpots(
+  p: Project,
+  places: Map<string, Place>,
+  surface: (c: Canvas, at: Vec2, note: Note) => number | null,
+  film: (c: Canvas) => number,
+): Spot[] {
+  return p.canvases.flatMap((c) =>
+    shownNotes(p, c).map((note): Spot => {
+      const spot = (on: Spot["on"], at: Vec3): Spot => ({ note, canvas: c.id, on, at });
+      const drawing = drawingOf(c, note);
+      const place = drawing === null ? undefined : places.get(drawing);
+      const ink = place && inkNear(c, place, note.at);
+      if (ink) return spot("drawing", ink);
+      // A sheet is its own surface.
+      const depth = c.base === null ? surface(c, note.at, note) : null;
+      const { origin, direction } = ray(c.pose, toNdc(c.size, ...note.at));
+      return spot(depth === null ? "film" : "surface", add(origin, mul(direction, depth ?? film(c))));
+    }),
+  );
+}
+
+/** A note's words on screen: its pin, and the box they would take beside it. */
+export interface Stacked {
+  at: Vec2;
+  box: NoteLayout["box"];
+}
+
+/**
+ * How far up or down to move each note's words so that none covers another, or a pin. Words above
+ * their pin move up and words below it move down, the ones nearest the bottom of the screen first.
+ */
+export function stackNotes(items: Stacked[], gap: number): number[] {
+  const taken: NoteLayout["box"][] = items.map(({ at: [x, y] }) => [x - gap, y - gap, x + gap, y + gap]);
+  const moved = items.map(() => 0);
+  const order = items.map((_, i) => i).sort((a, b) => items[b].at[1] - items[a].at[1] || items[a].at[0] - items[b].at[0]);
+  for (const i of order) {
+    const { at, box } = items[i];
+    const [x0, y0, x1, y1] = box;
+    const up = y0 < at[1];
+    let dy = 0;
+    // Each step clears one box for good, so this ends.
+    for (;;) {
+      const hit = taken.find((t) => x0 < t[2] && t[0] < x1 && y0 + dy < t[3] && t[1] < y1 + dy);
+      if (!hit) break;
+      dy = up ? hit[1] - gap - y1 : hit[3] + gap - y0;
+    }
+    moved[i] = dy;
+    taken.push([x0, y0 + dy, x1, y1 + dy]);
+  }
+  return moved;
 }
