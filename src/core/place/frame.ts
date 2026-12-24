@@ -110,6 +110,11 @@ export const WIDTH = 1600;
 export interface View {
   /** Pixels here per pixel of the canvas. */
   zoom: number;
+  /** Height here. */
+  height: number;
+  /** Where the eye is, and the way the view axis points. */
+  eye: Vec3;
+  forward: Vec3;
   /** Pixel and depth of a point, or null when it is behind the eye. */
   see(v: Vec3): Vec3 | null;
   /** From the eye through a pixel, one unit deep. */
@@ -131,6 +136,9 @@ export function viewOf(c: Canvas, f: Frame): View {
   const toward = (x: number, y: number) => ray(pose, toNdc(size, x, y)).direction;
   return {
     zoom,
+    height: size[1],
+    eye: pose.position,
+    forward,
     see(v) {
       const n = project(pose, v);
       return n && [...fromNdc(size, n), dot(sub(v, pose.position), forward)];
