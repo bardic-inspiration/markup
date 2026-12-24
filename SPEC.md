@@ -4,6 +4,8 @@ What Markup will do and doesn't yet. Each section describes one piece of design 
 
 ## Sketches in space
 
+*Plan: [#5](https://github.com/bardic-inspiration/markup/issues/5).*
+
 Someone sketches a new volume over three views of a model. Markup shows where those lines land in the model, so the next view can be drawn over them, and hands an agent working in Blender or three.js the ink, a few words about it, and the computed positions.
 
 The evidence is a spike: [its brief](https://github.com/bardic-inspiration/markup/blob/67c2925/spike/sketch-to-space/BRIEF.md), prototype and fixtures at commit `67c2925`. The branch never merges, so a task copies what it needs from there.
@@ -18,11 +20,15 @@ A decision marked `Why:` was the agent's call unless it names the owner, and can
 
 ### Point times after erasing
 
+*Built by [#6](https://github.com/bardic-inspiration/markup/issues/6).*
+
 A stroke's `time` is when its first point was drawn, and each point counts milliseconds from there. Rubbing out part of a stroke leaves pieces that keep both: each piece's `time` moves on by the offset of its own first point.
 
 `restart` in `src/core/edit.ts` zeroes the offsets and leaves `time` alone, so a later piece claims to have been drawn earlier than it was. [Drawings](#format-02) are told apart by these times, and so are the markups in a review PDF.
 
 ### Format 0.2
+
+*Built by [#7](https://github.com/bardic-inspiration/markup/issues/7).*
 
 The project gains three things: which strokes were drawn as one thing, notes, and distances set by hand. One version holds all three. `Why:` a version each would mean two more upgrades to write and test.
 
@@ -96,6 +102,8 @@ interface Canvas {
 
 ### Picking, splitting and joining drawings
 
+*Built by [#8](https://github.com/bardic-inspiration/markup/issues/8).*
+
 With Select, a tap picks the whole drawing under it. A second tap on a picked drawing picks the one line. A lasso picks lines, as it does now.
 
 The selection bar offers what fits the selection:
@@ -111,6 +119,8 @@ A joined drawing has the notes of all its parts, and the latest slide among them
 
 ### Notes
 
+*Built by [#9](https://github.com/bardic-inspiration/markup/issues/9).*
+
 A note is a few typed words pinned to the canvas, usually about a drawing. "Volume, roof, plinth" told an agent more than any reading of the shapes did.
 
 - **Making one.** The Note tool (`N`) sits in the bar beside Select. A tap sets the pin and opens a text field there. Enter or a tap elsewhere keeps it, Shift+Enter starts a line, Escape leaves things as they were. An empty note isn't kept.
@@ -125,6 +135,8 @@ One undo step makes, edits, moves or deletes a note. Notes hide with their layer
 - **Makes false:** `docs/design-brief.md` 5.6, "The app doesn't collect the meaning of a sketch." Notes collect it in the author's own words, and the app still doesn't interpret them.
 
 ### Notes in pictures
+
+*Built by [#10](https://github.com/bardic-inspiration/markup/issues/10).*
 
 | Output | Notes |
 |---|---|
@@ -142,6 +154,8 @@ The library example gets three typed notes, so CI's export of the installed app 
 - **Makes false:** nothing. `README.md` "Exports" gains the table's last row.
 
 ### The reading order
+
+*Built by [#11](https://github.com/bardic-inspiration/markup/issues/11).*
 
 `schema/FORMAT.md` tells an agent how to model from sketches, in the order that worked:
 
@@ -166,6 +180,8 @@ The Blender formulas give back the lens, scale and shift of all six cameras in `
 - **Makes false:** in `schema/FORMAT.md`, "To interpret a sketch in 3D, cast its rays into the model". In `README.md`, "Sketches are meant to be read as rays". In `docs/design-brief.md` section 16, what `FORMAT.md` is said to explain.
 
 ### Placing lines
+
+*Built by [#12](https://github.com/bardic-inspiration/markup/issues/12).*
 
 Lines of a building can be placed without knowing what they are: they start on edges that already exist, and they run in the building's directions. `src/core/place/` does it, with no DOM and no three.js.
 
@@ -218,6 +234,8 @@ Known limits, for `docs/placement.md`: one pair of level directions, so a wing a
 
 ### Standing drawings and hand distances
 
+*Built by [#13](https://github.com/bardic-inspiration/markup/issues/13).*
+
 What the lines can't place:
 
 - **Standing.** A drawing at least 0.62 times as tall as it is wide, whose lowest point meets a level surface, stands there: all its ink on one upright plane that faces the eye. The surface is read from `Sight.depth`, so no height map of the model is needed: level means a normal within 37° of up, within 9 pixels of the point. Where the point is on the face of a low step, it is the level surface up to 44 pixels above or below, at a distance within 15%. On the spike's fixtures this finds the ground for 16 of the 18 upright drawings, within 0.4 m of the prototype. The other two run off the bottom of the canvas and are not placed.
@@ -229,9 +247,13 @@ A hand distance belongs to the drawing and is saved with it. Computed places are
 
 ### Parallel views
 
+*Built by [#14](https://github.com/bardic-inspiration/markup/issues/14).*
+
 In a parallel view the sight lines never meet, so a drawing's one unknown is how far along them it lies, not its scale. Corners vote for an offset where they vote for a factor in perspective, and moving a drawing by hand doesn't change its size. Everything else is the same, plans and shifted views included.
 
 ### Ink in the model
+
+*Built by [#15](https://github.com/bardic-inspiration/markup/issues/15).*
 
 Placed ink shows as lines in the model, in the drawing's colors, thinner behind the model and faint.
 
@@ -247,6 +269,8 @@ Placed ink shows as lines in the model, in the drawing's colors, thinner behind 
 
 ### Moving a drawing nearer or farther
 
+*Built by [#16](https://github.com/bardic-inspiration/markup/issues/16).*
+
 In draw mode, the selection bar has "Nearer or farther" when one whole drawing is picked. In camera mode, tapping placed ink picks its drawing.
 
 Either way the camera swings to the side of it, and the drawing's plane appears: a blue rectangle around the ink, thin sight lines from its corners back to the eye, and a handle. Dragging the plane or the handle slides it along the sight lines, and the ink grows or shrinks with it. It stops lightly at the computed place. A label gives the distance. "Reset distance" sets the slide's `distance` to null.
@@ -255,11 +279,15 @@ One drag is one undo step. A drawing that isn't placed starts at the distance of
 
 ### Notes in camera mode
 
+*Built by [#17](https://github.com/bardic-inspiration/markup/issues/17).*
+
 A note about a placed drawing shows beside that ink in the model, so words from several views gather around the same part. A note about the view, or about ink that isn't placed, marks the surface under its pin; where there is none, it stays on its film. Notes that would overlap stack. A tap flies to the note's own view.
 
 They show and hide with "Ink in the model".
 
 ### Places in the JSON export
+
+*Built by [#18](https://github.com/bardic-inspiration/markup/issues/18).*
 
 Each view in `markup.json` lists its drawings:
 
