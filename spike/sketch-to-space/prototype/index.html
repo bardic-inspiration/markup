@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sketch to space, prototype</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e2e2e2,#161616);--card:light-dark(#fff,#242424);--ink:light-dark(#000,#f3f3f3);--quiet:light-dark(#575757,#ababab);--hair:light-dark(#00000024,#ffffff2e);--red:light-dark(#c8102e,#ff5a6e);--blue:light-dark(#2156ff,#86a3ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.55 "Host Grotesk Variable","Segoe UI",sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:auto;padding-inline:max(16px,3vw)}
+header{padding-block:34px 22px;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:14px 40px;align-items:end}header>*{margin:0}section{padding-block:clamp(36px,5vw,68px)}
+.white{background:var(--card)}
+h1{font-size:clamp(32px,4.2vw,50px);line-height:1.05;letter-spacing:-.03em;font-weight:500;margin:0 0 14px;max-width:21ch;text-wrap:balance}
+h2{font-size:clamp(25px,3vw,34px);line-height:1.12;letter-spacing:-.02em;font-weight:500;margin:0 0 14px;max-width:26ch;text-wrap:balance}
+h3{font-size:18px;font-weight:700;margin:0 0 4px}
+p{margin:0 0 14px;max-width:68ch}a{color:inherit;text-underline-offset:3px}
+button{font:500 15px/1 inherit;font-family:inherit;color:#000;background:#fff;border:0;min-height:44px;padding:0 16px;cursor:pointer;border-radius:0}
+select{font:500 16px/1 inherit;font-family:inherit;height:44px;border:0;border-radius:0;background:#fff;color:#000;padding:0 10px;max-width:100%}button[aria-pressed=true]{background:#000;color:#fff}button:disabled{color:#8a8a8a;cursor:default}
+:focus-visible{outline:2px solid #2156ff;outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}.set{display:flex;flex-wrap:wrap;box-shadow:0 1px 2px #0002}
+.right{margin-left:auto}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+figure{margin:0;position:relative;background:#e2e2e2;box-shadow:0 0 0 1px #00000018,6px 12px 26px -12px #0005}
+figure canvas{display:block;width:100%;touch-action:none}
+#left{cursor:crosshair}#right{cursor:grab}#right:active{cursor:grabbing}#pa,#pb{cursor:pointer}
+figcaption{position:absolute;left:10px;bottom:10px;background:#fff;color:#000;padding:6px 11px;font-size:14px;font-weight:500;pointer-events:none}
+.zoom{position:absolute;right:10px;bottom:10px;display:flex}.zoom button{width:44px;padding:0;font-size:20px}.zoom #here,.zoom #level,.zoom #roof{width:auto;padding:0 14px;font-size:15px;white-space:nowrap}
+#say{min-height:3.1em;margin:12px 0 0;max-width:86ch}
+#load{position:absolute;inset:0;display:grid;place-content:center;padding:20px;text-align:center;color:#444;background:#e2e2e2;margin:0;max-width:none}
+.read{display:grid;grid-template-columns:minmax(220px,1.3fr) 1fr 1fr;gap:12px 28px;margin-top:16px;align-items:end}
+.read b{display:block;font-size:24px;font-weight:500;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;height:44px;accent-color:#2156ff;margin:0}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:26px 34px}.three p:not(.big){margin:0}
+.big{font-size:clamp(34px,4.4vw,50px);line-height:1;letter-spacing:-.03em;font-weight:500;margin:0 0 8px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 48px;align-items:start}
+table{width:100%;border-collapse:collapse;font-size:15.5px;line-height:1.45}th,td{text-align:start;vertical-align:top;padding:11px 18px 11px 0;border-top:1px solid var(--hair)}th{font-weight:700;border-top:2px solid var(--ink)}
+.scroll,pre{overflow-x:auto}pre{margin:0;background:light-dark(#f1f1f1,#161616);padding:16px;font:13.5px/1.5 ui-monospace,Consolas,monospace}
+code{font:.9em ui-monospace,Consolas,monospace;overflow-wrap:anywhere}pre code{font-size:1em;overflow-wrap:normal}
+ol,ul{margin:0;padding-left:1.25em}li{margin-bottom:9px;max-width:70ch}
+.row{display:grid;grid-template-columns:62px minmax(0,1fr) 66px;gap:10px;align-items:center;font-variant-numeric:tabular-nums;padding:3px 0}.row i{display:block;height:15px;background:var(--quiet)}.row.hit{font-weight:700}.row.hit i{background:var(--red)}
+.small{font-size:14.5px;color:var(--quiet)}
+@media(max-width:760px){.pair,.two,.three,.read,header{grid-template-columns:minmax(0,1fr)}.right{margin-left:0}
+.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-top:1px solid var(--hair)}.stack td{border:0;padding:3px 0}.stack td:first-child{font-weight:700}.stack td[data-l]::before{content:attr(data-l) ": ";color:var(--quiet)}}
+.cap{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0 0;max-width:none}
+.fixer{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:end;margin-top:8px}.fixer label{flex:1 1 280px;max-width:520px;font-weight:500}
+input:disabled{opacity:.35}ol+p{margin-top:14px}
+@media(max-width:760px){.cap{grid-template-columns:1fr}.cap span:first-child::before{content:"First picture: "}.cap span:last-child::before{content:"Second picture: "}.cap{gap:0}}
+.ticks{display:grid}.ticks label{display:flex;gap:10px;align-items:center;min-height:36px}.ticks input{width:20px;height:20px;accent-color:#2156ff}[hidden]{display:none!important}#same[aria-pressed=false]{color:#444}
+@media(max-width:760px){.zoom{left:0;right:0;bottom:0;position:static;flex-wrap:wrap}.zoom button,.zoom #here,.zoom #level,.zoom #roof{flex:1 1 auto;padding:0 6px;width:auto;border-top:1px solid #ddd}.zoom{flex-wrap:nowrap!important}#example{flex:1 1 100%}}
+#status{align-self:center;font-size:15px;color:var(--quiet)}#status[data-bad="1"]{color:var(--red);font-weight:500}
+.lay{display:grid;gap:8px;margin-top:14px}.lay .set{width:fit-content;max-width:100%}#layers:empty::before{content:"No objects in this view yet";padding:12px 0;color:var(--quiet)}#layers{box-shadow:none;gap:6px}#hint{margin:0}
+.fixer .set,.lay .set{gap:0}#raw{width:100%;height:120px;font:13px ui-monospace,monospace}
+.shots{display:grid;grid-template-columns:1fr 1fr;gap:10px}.shots img{display:block;width:100%;height:auto}.shots figure{background:none}.shots p{margin:8px 0 0}
+@media(max-width:760px){.shots{grid-template-columns:1fr}}
+</style>
+</head><body>
+<header class="wrap"><h1>Draw on the building; the lines land on it</h1>
+<p>Lines are placed by the edges they start on and the directions the building runs in. They stay ink until you say what they are. Everything you draw is kept in this browser.</p></header>
+<div class="wrap" id="fig">
+<div class="bar"><div class="set" id="views" role="group" aria-label="View"><button data-view="0" aria-pressed="false">Approach</button><button data-view="1" aria-pressed="true">Court</button><button data-view="2" aria-pressed="false">Plan</button></div>
+<div class="set right"><button id="own" hidden>Hide the example</button><button id="ruler" aria-pressed="false">Scale figures</button><button id="undo" disabled>Undo</button><button id="clear" disabled>Clear this view</button></div></div>
+<div class="pair"><figure><canvas id="left" aria-label="The sketch over its view. Draw here, or tap an object to choose it."></canvas><p id="load">Loading the model</p></figure>
+<figure><canvas id="right" tabindex="0" aria-label="The same objects in space. Drag or use the arrow keys to turn."></canvas><div class="zoom"><button id="roof" aria-pressed="false">Roof</button><button id="here">Draw from here</button><button id="level">At eye level</button><button id="nearer" aria-label="Closer">+</button><button id="farther" aria-label="Farther">−</button></div></figure></div>
+<p class="small cap"><span>Draw here, or tap a drawing to choose it</span><span>Drag to turn. Slide a blue plane to move a drawing nearer or farther</span></p>
+<div class="lay"><div class="set" id="layers" role="group" aria-label="Objects in this view"></div>
+<div class="set"><button id="fresh" aria-pressed="true">New object</button><button id="split" disabled>Split off last line</button><button id="merge" aria-pressed="false" disabled>Join with</button><button id="remove" disabled>Delete object</button></div><p id="hint" class="small"></p></div>
+<p id="say" aria-live="polite"></p>
+<div class="fixer"><div class="set" role="group" aria-label="What the chosen object is"><button id="person" aria-pressed="false">Person</button><button id="upright" aria-pressed="false">Standing person</button><button id="seated" aria-pressed="false">Seated person</button><button id="stand" aria-pressed="false">Standing object</button><button id="lay" aria-pressed="false">Flat on the ground</button><button id="join" aria-pressed="false">On the building</button></div><button id="same" aria-pressed="true" hidden>One object</button><button id="auto" hidden>Undo my distance</button><label for="far">Nearer or farther<input type="range" id="far" min="-150" max="150" value="0"></label></div>
+<div class="bar" style="margin-top:14px"><div class="set" role="group" aria-label="How to show the ink in space"><button data-mode="place" aria-pressed="true">In place</button><button data-mode="sight" aria-pressed="false">Sight surfaces</button><button data-mode="cast" aria-pressed="false">Cast</button></div><button id="guess" aria-pressed="false">Guess shapes</button><button id="modelled" aria-pressed="false">Show the modeled extension</button><button id="copy">Copy sketches</button><span id="status" role="status"></span></div>
+<textarea id="raw" hidden readonly aria-label="Sketches as text"></textarea>
+</div>
+<script type="module">import "@fontsource-variable/host-grotesk";import "./app.js"</script>
+</body></html>

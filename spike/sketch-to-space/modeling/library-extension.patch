@@ -1,0 +1,60 @@
+--- a/examples/make/library.ts
++++ b/examples/make/library.ts
+@@ -21,6 +21,16 @@
+ const ROOF = 0.42;
+ export const BAR = { x: -14.5, y: -20, w: 8.4, d: 33, z: EAVES + ROOF + 0.55, h: 4.3 };
+ 
++/**
++ * Read from the sketches in views 11, 12 and 13.
++ * GROWTH: roof and plinth carried on toward the hill. ROOM: a volume on the bar.
++ */
++export const GROWTH = { roof: 6.6 };
++export const ROOM = { y0: -5.3, y1: 11.5, h: 5.8 };
++/** What is new, so it can be shown apart. */
++export const added: THREE.Object3D[] = [];
++const fresh = (...o: THREE.Object3D[]) => (added.push(...o), o);
++
+ /** Card layers stepping up the hill behind the building and down to the water in front. */
+ function ground(): THREE.Object3D[] {
+   const { x0, x1, y0, y1 } = SITE;
+@@ -39,7 +49,10 @@
+   const hill = (x: number, k: number) =>
+     19.2 - 14 / (1 + Math.exp((x + 31) / 3.4)) + 1.8 * Math.sin(x / 9 + 0.6) * (0.3 + k * 0.09) + k * (1.25 + 0.55 * Math.sin(x / 15 - 0.8)) + 5 / (1 + Math.exp(-(x - 24) / 4));
+   for (let k = 0; k < 11; k++) {
+-    const edge = xs.map((x): P2 => [x, Math.min(y1, hill(x, k))]);
++    // The hill is cut back square where the plinth runs into it.
++    const [cx0, cx1, cy] = [HALL.x - 2.4, HALL.x + HALL.w + 2.4, HALL.y + HALL.d + 2.4 + GROWTH.roof];
++    const cutXs = [...xs, cx0 - 0.001, cx0, cx1, cx1 + 0.001].sort((a, b) => a - b);
++    const edge = cutXs.map((x): P2 => [x, Math.min(y1, x >= cx0 && x <= cx1 ? Math.max(cy, hill(x, k)) : hill(x, k))]);
+     const first = edge.findIndex((p) => p[1] < y1);
+     if (first < 0) break;
+     const last = edge.findLastIndex((p) => p[1] < y1);
+@@ -61,6 +74,15 @@
+     const out0 = (steps - 1 - i) * 0.42;
+     out.push(slab(rect(tx, ty - out0, tw, td + out0), i * h, h, i > steps - 3 ? [court] : []));
+   }
++  // The plinth carried on toward the hill, level with the terrace.
++  out.push(...fresh(slab(rect(tx, ty + td, tw, GROWTH.roof), 0, FLOOR)));
++  // The roof likewise, flush with the plate it continues, on the same blades.
++  out.push(...fresh(slab(rect(x, y + d, w, GROWTH.roof), EAVES, ROOF)));
++  const reed = box([-0.09, -0.26, 0], [0.18, 0.52, EAVES - FLOOR]);
++  out.push(...fresh(
++    ...copies(reed, along(x + 0.2, x + w - 0.2, 1.2).map((bx) => ({ at: [bx, y + d + GROWTH.roof - 0.32, FLOOR] as P3 }))),
++    ...copies(reed, along(y + d + 0.9, y + d + GROWTH.roof - 1.4, 1.2).flatMap((by) => [{ at: [x + 0.32, by, FLOOR] as P3, turn: Math.PI / 2 }, { at: [x + w - 0.32, by, FLOOR] as P3, turn: Math.PI / 2 }])),
++  ));
+   // Roof: a thin plate with the court cut out, and round rooflights over the stacks.
+   const lights: P2[] = [[-2.6, -5.6], [1.4, -5.6], [5.4, -5.6], [9.4, -5.6], [13, -5.6], [-2.6, 12.2], [13, 12.2]];
+   out.push(slab(rect(x, y, w, d), EAVES, ROOF, [court, ...lights.map(([a, b]) => circle(a, b, 0.85, 40))]));
+@@ -116,8 +138,10 @@
+   out.push(box([-13.2, -4.4, EAVES + ROOF], [5.8, 5.4, 0.55]), box([-13.2, 5, EAVES + ROOF], [5.8, 5.6, 0.55]));
+   // One blade wall holds up the long reach.
+   out.push(box([x + w / 2 - 0.2, y + 2.6, 0], [0.4, 3.6, z]));
+-  // Rooflights.
+-  for (const v of [3, 9.5, 16, 22.5]) out.push(box([x + 2, y + v + 1.5, z + h], [w - 4, 2.6, 0.45]));
++  // The new volume, as wide as the bar. Plain: the sketches give its size and nothing else.
++  out.push(...fresh(box([x, ROOM.y0, z + h], [w, ROOM.y1 - ROOM.y0, ROOM.h])));
++  // Rooflights; the volume covers two.
++  for (const v of [3, 9.5]) out.push(box([x + 2, y + v + 1.5, z + h], [w - 4, 2.6, 0.45]));
+   return out;
+ }
+ 
