@@ -18,23 +18,6 @@ The evidence is a spike: [its brief](https://github.com/bardic-inspiration/marku
 
 A decision marked `Why:` was the agent's call unless it names the owner, and can be reversed.
 
-### Picking, splitting and joining drawings
-
-*Built by [#8](https://github.com/bardic-inspiration/markup/issues/8).*
-
-With Select, a tap picks the whole drawing under it. A second tap on a picked drawing picks the one line. A lasso picks lines, as it does now.
-
-The selection bar offers what fits the selection:
-
-| Button | When | Does |
-|---|---|---|
-| Split off | The selection is part of one drawing | Gives those strokes a drawing of their own: `splitDrawing(p, canvas, ids)` |
-| Join | It touches several drawings on one layer | Makes them one, with the id of the earliest: `joinDrawings(p, canvas, ids)` |
-
-A joined drawing has the notes of all its parts, and the latest slide among them. A split part starts with neither, and gets a new id.
-
-- **Not changing:** the look of the canvas. Drawings show only when picked. `Why:` a list of them, as in the prototype, is one more panel for something people rarely need.
-
 ### Notes
 
 *Built by [#9](https://github.com/bardic-inspiration/markup/issues/9).*

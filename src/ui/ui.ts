@@ -301,7 +301,12 @@ export class Ui implements Prompts {
   private selectionBar() {
     const { app } = this;
     const others = app.project.layers.filter((l) => l.id !== app.activeLayer.id);
+    const c = app.canvas;
+    const action = (label: string, change: typeof edit.removeStrokes) =>
+      h("button", { className: "plain", onclick: () => app.edit((p, id) => change(p, id, app.selection)) }, label);
     return h("div", { className: "chosen card" },
+      c && edit.canSplit(c, app.selection) && action("Split off", edit.splitDrawing),
+      c && edit.canJoin(c, app.selection) && action("Join", edit.joinDrawings),
       others.length > 0 && h("select", {
         "aria-label": "Move the selection to a layer", "data-key": "relayer",
         onchange: (e: Event) => {
@@ -309,7 +314,7 @@ export class Ui implements Prompts {
           if (to) app.edit((p, id) => edit.relayerStrokes(p, id, app.selection, to));
         },
       }, h("option", { value: "" }, "Move to layer"), app.project.layers.map((l) => h("option", { value: l.id }, l.name))),
-      h("button", { className: "plain", onclick: () => app.edit((p, id) => edit.removeStrokes(p, id, app.selection)) }, "Delete"),
+      action("Delete", edit.removeStrokes),
     );
   }
 

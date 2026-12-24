@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { assignDrawings, drawingFor, drawingOf } from "../src/core/drawings.ts";
 import * as edit from "../src/core/edit.ts";
+import { Store } from "../src/core/store.ts";
 import { isEmpty, newCanvas, newProject, type Note, type Stroke, type Vec2 } from "../src/core/model.ts";
 import { note, persp, stroke } from "./helpers.ts";
 
@@ -126,5 +127,92 @@ describe("editing drawings and their notes", () => {
     const written = edit.setCanvas(sheet, sheet.canvases[0].id, { notes: [note(sheet.layers[0].id)] });
     expect(edit.addSheets(written, [blank], null).canvases).toHaveLength(2);
     expect(edit.addSheets(sheet, [blank], null).canvases).toHaveLength(1);
+  });
+});
+
+describe("picking, splitting and joining", () => {
+  const { project, layer: other } = edit.addLayer(newProject(), "topic");
+  const layer = project.layers[0].id;
+  const c = newCanvas(project, "View", [1000, 600], persp);
+  // Two drawings, "a" of two lines and "z" of one, and "m" on another layer.
+  const p0 = [
+    line("a", [100, 100], [100, 150], 0, { layer }),
+    line("b", [100, 150], [150, 150], 2000, { layer }),
+    line("z", [800, 500], [850, 500], 60_000, { layer }),
+    line("m", [500, 100], [500, 150], 120_000, { layer: other.id }),
+  ].reduce((p, s) => edit.addStroke(p, c.id, s), edit.addCanvas(project, c));
+  const p = edit.setCanvas(p0, c.id, {
+    notes: [note(layer, { id: "na", drawing: "a" }), note(layer, { id: "nz", drawing: "z" }), note(layer, { id: "v" })],
+    slides: [
+      { id: "a", distance: 5, author: "", time: at(1) },
+      { id: "z", distance: 9, author: "", time: at(2) },
+    ],
+  });
+  const only = (q: typeof p) => q.canvases[0];
+  const drawings = (q: typeof p) => only(q).strokes.map((s) => s.drawing);
+  const set = (...ids: string[]) => new Set(ids);
+
+  it("picks a drawing with a tap, and its line with a second", () => {
+    const tap = (selected: Set<string>, x: number, y: number) => edit.pick(p, only(p), selected, [x, y], 6);
+    expect(tap(set(), 100, 120)).toEqual(set("a", "b"));
+    expect(tap(set("a", "b"), 100, 120)).toEqual(set("a"));
+    expect(tap(set("a"), 100, 120)).toEqual(set("a", "b"));
+    expect(tap(set("a", "b"), 825, 500)).toEqual(set("z"));
+    expect(tap(set("a", "b", "z"), 100, 120)).toEqual(set("a", "b"));
+    expect(tap(set("a"), 300, 300)).toBeNull();
+    const hidden = edit.showLayer(p, other.id, false);
+    expect(edit.pick(hidden, only(hidden), set(), [500, 120], 6)).toBeNull();
+  });
+  it("picks the line on top where drawings cross", () => {
+    const q = edit.addStroke(p, c.id, line("top", [800, 480], [800, 520], 200_000, { layer }));
+    expect(edit.pick(q, only(q), set(), [800, 500], 6)).toEqual(set("top"));
+  });
+  it("lassoes lines, not drawings", () => {
+    const loop: Vec2[] = [[80, 80], [120, 80], [120, 130], [120, 155], [80, 155]];
+    expect(edit.lasso(p, only(p), loop)).toEqual(set("a"));
+  });
+
+  it("splits part of a drawing off under a new id, without its notes or slide", () => {
+    const q = edit.splitDrawing(p, c.id, set("b"));
+    const [a, b, z, m] = drawings(q);
+    expect([a, z, m]).toEqual(["a", "z", "m"]);
+    expect(["a", "b", "z", "m"]).not.toContain(b);
+    expect(only(q).notes).toEqual(only(p).notes);
+    expect(only(q).slides).toEqual(only(p).slides);
+  });
+  it("splits only part of one drawing", () => {
+    for (const ids of [set(), set("a", "b"), set("z"), set("b", "z")]) {
+      expect(edit.canSplit(only(p), ids)).toBe(false);
+      expect(edit.splitDrawing(p, c.id, ids)).toBe(p);
+    }
+    expect(edit.canSplit(only(p), set("a"))).toBe(true);
+  });
+
+  it("joins whole drawings under the earliest id, with all notes and the latest slide", () => {
+    const q = edit.joinDrawings(p, c.id, set("z", "b"));
+    expect(drawings(q)).toEqual(["a", "a", "a", "m"]);
+    expect(only(q).notes.map((n) => n.drawing)).toEqual(["a", "a", null]);
+    expect(only(q).slides).toEqual([{ id: "a", distance: 9, author: "", time: at(2) }]);
+  });
+  it("goes by when a drawing was drawn, not by its place in the list", () => {
+    const q = edit.setCanvas(p, c.id, (x) => ({ ...x, strokes: x.strokes.toReversed() }));
+    expect(new Set(drawings(edit.joinDrawings(q, c.id, set("z", "a"))))).toEqual(set("a", "m"));
+  });
+  it("never joins across layers, nor one drawing alone", () => {
+    for (const ids of [set(), set("a"), set("a", "b"), set("a", "m"), set("a", "z", "m")]) {
+      expect(edit.canJoin(only(p), ids)).toBe(false);
+      expect(edit.joinDrawings(p, c.id, ids)).toBe(p);
+    }
+    expect(edit.canJoin(only(p), set("a", "z"))).toBe(true);
+  });
+  it("undoes each in one step", () => {
+    for (const change of [edit.splitDrawing, edit.joinDrawings]) {
+      const store = new Store(p);
+      store.apply((q) => change(q, c.id, change === edit.splitDrawing ? set("b") : set("a", "z")), c.id);
+      expect(store.project).not.toBe(p);
+      store.undo();
+      expect(store.project).toEqual(p);
+      expect(store.canUndo).toBe(false);
+    }
   });
 });
