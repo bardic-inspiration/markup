@@ -60,6 +60,7 @@ export function bindKeys(app: App, ui: Ui) {
     if (document.querySelector("dialog[open]")) return;
     if (e.key === "Escape") {
       if (ui.isOpen) ui.open(null);
+      else if (app.nudge) app.endNudge();
       else {
         app.selection = new Set();
         app.repaint();

@@ -226,7 +226,7 @@ export class Ui implements Prompts {
       h("div", { className: "side left" }, app.link && this.hostChip()),
       h("div", { className: "middle" },
         offer && h("button", { className: "offer card", onclick: () => app.takeOffer() }, `Add to ${offer.name} instead`),
-        app.note ? this.noteBar() : app.selection.size > 0 && draw && this.selectionBar(),
+        app.note ? this.noteBar() : app.nudge ? this.nudgeBar() : app.selection.size > 0 && draw && this.selectionBar(),
         h("div", { className: "bar", role: "toolbar", "aria-label": "Tools" },
           h("div", { className: "card" },
             h("button", { className: "mode", "aria-pressed": String(draw), title: "Draw mode (Tab)", onclick: () => app.draw() },
@@ -318,13 +318,23 @@ export class Ui implements Prompts {
       h("button", { className: "plain", onpointerdown: (e: Event) => e.preventDefault(), onclick: () => this.app.removeNote() }, "Delete"));
   }
 
+  private nudgeBar() {
+    const { app } = this;
+    return h("div", { className: "chosen card", role: "group", "aria-label": "Nearer or farther" },
+      app.nudged()?.byHand && h("button", { className: "plain", onclick: () => app.resetNudge() }, "Reset distance"),
+      h("button", { className: "plain", onclick: () => app.endNudge() }, "Done"),
+    );
+  }
+
   private selectionBar() {
     const { app } = this;
     const others = app.project.layers.filter((l) => l.id !== app.activeLayer.id);
     const c = app.canvas;
     const action = (label: string, change: typeof edit.removeStrokes) =>
       h("button", { className: "plain", onclick: () => app.edit((p, id) => change(p, id, app.selection)) }, label);
+    const moving = app.nudgeable;
     return h("div", { className: "chosen card" },
+      c && moving && h("button", { className: "plain", onclick: () => app.startNudge(c.id, moving) }, "Nearer or farther"),
       c && edit.canSplit(c, app.selection) && action("Split off", edit.splitDrawing),
       c && edit.canJoin(c, app.selection) && action("Join", edit.joinDrawings),
       others.length > 0 && h("select", {

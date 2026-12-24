@@ -562,4 +562,8 @@ Drawings that Markup [can place](placement.md) show as lines in the model.
 - **The toggle** (`I`) is in both modes, on at start and not saved. It is left out on sheets and without a model, where it would do nothing.
 - **The title block** says "3 of 4 in the model", counting the drawings on layers that show. Its tooltip says what helps when some aren't placed.
 - **Exports and previews** show a view's own ink and nothing from others. Placed ink is a layer of its own that only the screen gets, apart from the scene that pictures and depths are drawn from.
+- **Nearer or farther** is a plane to drag, not a number to type: from beside the sight lines, how far is something you can see. The camera swings 60° off the drawing's sight line, a little above. The plane is square to the drawing's view, around its ink, with thin lines back to the eye and a handle, in the interface's blue. A label gives the distance from that view in project units.
+  - **What it takes.** One whole drawing: *Select* one in Draw, or tap placed ink in Camera. A frame's marker under the same tap wins, and placed ink wins over the rest of a frame.
+  - **The drag** keeps the pointer on the sight line, and seen straight along it, up is farther. It stops within 7 screen pixels of the computed place. One drag is one undo step.
+  - **Getting out.** *Done*, `Esc` or a tap on nothing. A drawing picked in Draw goes back to its view with *Done*, `Esc` or `Tab`.
 - **No second pane** beside the canvas, as the spike's prototype had. Tab already swaps between the two, and two live 3D views would halve both.

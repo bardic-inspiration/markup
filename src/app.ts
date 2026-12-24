@@ -1,6 +1,6 @@
 /** The running app: what is open, where you are looking, and what the pen does. */
 
-import { type Frame, frameAt, placeFrame } from "./canvas/frames.ts";
+import { type Frame, frameAt, markerAt, placeFrame } from "./canvas/frames.ts";
 import type { ToolName } from "./canvas/tools.ts";
 import { type Command, count, type Host, isZip, mergeNews, type Result, run } from "./core/commands.ts";
 import {
@@ -51,6 +51,7 @@ import {
 } from "./core/model.ts";
 import { type Place } from "./core/place/index.ts";
 import { placedInk, Places, tally } from "./core/place/keep.ts";
+import { besideView, distanceOf, type Drag, dragged, inkAt, middleOf, railOf } from "./core/place/slide.ts";
 import { Store } from "./core/store.ts";
 import { Contents, serialOf, SheetView } from "./scene/contents.ts";
 import { extension, MODEL_TYPES, usualUp } from "./scene/models.ts";
@@ -78,6 +79,22 @@ export interface OpenNote {
   /** As it will be kept. The field writes its text here. */
   note: Note;
 }
+
+/** A drawing being moved nearer or farther. */
+export interface Nudge {
+  canvas: string;
+  drawing: string;
+  /** The mode it was asked for in, which Done goes back to. */
+  from: Mode;
+  /** Where a drawing that isn't placed is taken to be. */
+  start: number;
+  /** What would be placed, while that differs from what is. */
+  preview: Map<string, Place> | null;
+  drag: Drag | null;
+}
+
+/** How near a tap has to be to placed ink, in screen pixels. */
+const REACH = 10;
 
 /** Text height of a new note, in screen pixels. */
 const NOTE_SIZE = 15;
@@ -128,6 +145,7 @@ export class App {
   layer = "";
   selection = new Set<string>();
   note: OpenNote | null = null;
+  nudge: Nudge | null = null;
   hover: string | null = null;
   /** An older canvas very close to the new one, offered instead of it. */
   offer: string | null = null;
@@ -236,6 +254,7 @@ export class App {
       const c = edit.findCanvas(p, open.canvas);
       if (!c || (!open.unmade && !c.notes.some((n) => n.id === open.note.id))) this.note = null;
     }
+    if (this.nudge) this.freshenNudge();
     this.syncContents();
     this.changed();
   }
@@ -267,6 +286,8 @@ export class App {
   undo = () => this.follow(this.store.undo());
   redo = () => this.follow(this.store.redo());
   private follow(canvas: string | null | undefined) {
+    // A distance undone shows where you are.
+    if (canvas === this.nudge?.canvas) return;
     if (canvas && canvas !== this.attached && edit.findCanvas(this.project, canvas)) this.goTo(canvas);
   }
 
@@ -313,7 +334,7 @@ export class App {
 
   /** Where drawings are in the model, as last worked out. Those missing aren't placed. */
   places(): Map<string, Place> {
-    return this.placing.found;
+    return this.nudge?.preview ?? this.placing.found;
   }
 
   /** How many of the open view's drawings are placed. Null where there is nothing to say. */
@@ -329,14 +350,169 @@ export class App {
     this.changed();
   }
 
+  /* Nearer or farther */
+
+  /** Whether the selection is one drawing that could be moved. */
+  get nudgeable(): string | null {
+    const c = this.canvas;
+    return c && !c.base && this.hasModels ? edit.wholeDrawing(c, this.selection) : null;
+  }
+
+  /** Swings to the side of a drawing and lets its plane be dragged. */
+  startNudge(canvas: string, drawing: string) {
+    const from = this.mode;
+    this.closeNote();
+    this.placing.finish(this.project, this.contents.version);
+    const c = edit.findCanvas(this.project, canvas);
+    if (!c || !this.placing.canPlace(canvas)) {
+      this.prompts.say("The model has no sharp edges to place drawings by.");
+      return;
+    }
+    const placed = this.placing.found.get(drawing);
+    // Failing that, as far as what the model shows behind it, or else as what the view looks at.
+    const behind = placed ? 0 : this.stage.sight(c.pose, c.size).depth(...middleOf(c, drawing));
+    const start = placed ? distanceOf(c.pose, placed) : Number.isFinite(behind) ? behind : distance(c.pose);
+
+    if (from === "draw") this.leaveCanvas();
+    this.mode = "camera";
+    this.hover = null;
+    if (this.link) this.link.follow = false;
+    this.nudge = { canvas, drawing, from, start, preview: null, drag: null };
+    this.freshenNudge();
+    this.fly(besideView(c, drawing, start, this.camera));
+    this.syncContents();
+    this.refresh();
+  }
+
+  /** Brings the drawing's place up to date with the project, or lets go of a drawing that is gone. */
+  private freshenNudge() {
+    const n = this.nudge!;
+    const c = edit.findCanvas(this.project, n.canvas);
+    if (!c?.strokes.some((s) => s.drawing === n.drawing)) {
+      this.nudge = null;
+      return;
+    }
+    n.drag = null;
+    this.placing.finish(this.project, this.contents.version);
+    n.preview = this.placing.found.has(n.drawing) ? null : this.placing.tried(this.project, n.canvas, n.drawing, n.start);
+  }
+
+  /** The plane of the drawing being moved, how far away it is, and whether someone set that by hand. */
+  nudged() {
+    const n = this.nudge;
+    const c = n && edit.findCanvas(this.project, n.canvas);
+    if (!n || !c) return null;
+    const place = this.places().get(n.drawing);
+    const away = place ? distanceOf(c.pose, place) : n.start;
+    const byHand = c.slides.some((s) => s.id === n.drawing && s.distance !== null);
+    return { rail: railOf(c, n.drawing, away), distance: away, byHand };
+  }
+
+  dragNudge(from: Vec2, at: Vec2) {
+    const n = this.nudge;
+    const c = n && edit.findCanvas(this.project, n.canvas);
+    if (!n || !c) return;
+    if (!n.drag) {
+      this.placing.finish(this.project, this.contents.version);
+      const computed = this.placing.tried(this.project, n.canvas, n.drawing, null).get(n.drawing);
+      n.drag = {
+        canvas: c,
+        drawing: n.drawing,
+        view: this.camera,
+        screen: this.window,
+        from,
+        distance: this.nudged()!.distance,
+        computed: computed ? distanceOf(c.pose, computed) : null,
+      };
+    }
+    this.dragTo = at;
+    // Settling is quick, but once a frame is enough.
+    this.dragFrame ||= requestAnimationFrame(() => {
+      this.dragFrame = 0;
+      this.tryDrag();
+    });
+  }
+
+  private dragTo: Vec2 = [0, 0];
+  private dragFrame = 0;
+  private tryDrag() {
+    const n = this.nudge;
+    if (!n?.drag) return;
+    const away = dragged(n.drag, this.dragTo);
+    if (away === null) return;
+    n.preview = this.placing.tried(this.project, n.canvas, n.drawing, away);
+    this.changed();
+  }
+
+  /** The end of a drag, kept or not. Keeping it writes one slide, which is one undo step. */
+  dropNudge(keep = true) {
+    const n = this.nudge;
+    if (!n?.drag) return;
+    cancelAnimationFrame(this.dragFrame);
+    this.dragFrame = 0;
+    if (keep) this.tryDrag();
+    const away = keep ? this.nudged()!.distance : n.drag.distance;
+    const moved = Math.abs(away - n.drag.distance) > 1e-6;
+    n.drag = null;
+    if (moved) this.slide(Math.round(away * 1e4) / 1e4);
+    else {
+      this.freshenNudge();
+      this.changed();
+    }
+  }
+
+  /** Back to where Markup works the drawing out to be. */
+  resetNudge() {
+    this.slide(null);
+  }
+
+  private slide(away: number | null) {
+    const n = this.nudge;
+    if (!n) return;
+    const author = this.author.name ? this.author.id : "";
+    this.settle(null);
+    this.store.apply((p) => edit.setSlide(p, n.canvas, { id: n.drawing, distance: away, author, time: now() }), n.canvas);
+  }
+
+  /** Lets go of the drawing, going back to the view it was drawn on if that is where you came from. */
+  endNudge(back = true) {
+    const n = this.nudge;
+    if (!n) return;
+    this.dropNudge(false);
+    this.nudge = null;
+    if (back && n.from === "draw" && edit.findCanvas(this.project, n.canvas)) {
+      this.mode = "draw";
+      this.goTo(n.canvas);
+    }
+    this.changed();
+  }
+
+  /** In camera mode, a tap on placed ink picks its drawing. */
+  tapInk(at: Vec2): boolean {
+    if (!this.hasModels || !(this.inkInModel || this.nudge)) return false;
+    const id = inkAt(placedInk(this.project, this.places(), null), this.camera, this.window, at, REACH);
+    for (const c of this.project.canvases) {
+      const s = c.strokes.find((x) => x.id === id);
+      if (!s) continue;
+      if (s.drawing !== this.nudge?.drawing) {
+        this.endNudge(false);
+        this.startNudge(c.id, s.drawing);
+      }
+      return true;
+    }
+    return false;
+  }
+
   private laid: { key: unknown[]; strokes: Set<string> } = { key: [], strokes: new Set() };
   /** Hands the stage the ink to show in the model. What you are drawing on shows its own. */
   layInk() {
     const except = this.mode === "draw" ? this.attached : null;
     const { canvases, layers } = this.project;
-    const key = [this.places(), canvases, this.inkInModel, except, layers.map((l) => l.id + l.visible).join()];
+    // A drawing being moved shows whether or not the others do.
+    const shown = this.inkInModel || this.nudge !== null;
+    const key = [this.places(), canvases, shown, except, layers.map((l) => l.id + l.visible).join()];
     if (key.every((v, i) => v === this.laid.key[i])) return;
-    const ink = this.inkInModel && this.hasModels ? placedInk(this.project, this.places(), except) : [];
+    const ink = shown && this.hasModels ? placedInk(this.project, this.places(), except) : [];
     this.laid = { key, strokes: new Set(ink.map((s) => s.id)) };
     this.stage.setInk(ink);
   }
@@ -494,6 +670,7 @@ export class App {
   goTo(id: string) {
     const c = edit.findCanvas(this.project, id);
     if (!c) return;
+    this.endNudge(false);
     const { mode } = this;
     if (mode === "draw") this.leaveCanvas();
     if (this.link) this.link.follow = false;
@@ -538,6 +715,9 @@ export class App {
 
   draw() {
     if (this.mode === "draw") return;
+    // Out of moving a drawing picked while drawing, this goes back to its view.
+    if (this.nudge?.from === "draw") return this.endNudge();
+    this.endNudge(false);
     this.land();
     if (!this.canvas) this.newView();
     this.mode = "draw";
@@ -595,10 +775,10 @@ export class App {
     this.settle(this.activeLayer);
   }
 
-  /** Something is about to be added to a layer: show it, and remember who added it. */
-  private settle(layer: Layer) {
+  /** Something is about to be added, to a layer or none: show the layer, and remember who added it. */
+  private settle(layer: Layer | null) {
     if (this.offer) this.setOffer(null);
-    if (!layer.visible) this.show((p) => edit.showLayer(p, layer.id, true));
+    if (layer && !layer.visible) this.show((p) => edit.showLayer(p, layer.id, true));
     if (this.author.name) {
       const a = this.author;
       const known = this.project.authors.find((x) => x.id === a.id);
@@ -705,6 +885,16 @@ export class App {
     return frameAt(this.frames(), x, y)?.canvas.id ?? null;
   }
 
+  /** A tap in camera mode: a frame's marker goes to its view, then placed ink picks its drawing, then a frame. */
+  tap(at: Vec2) {
+    const marked = markerAt(this.frames(), ...at)?.canvas.id;
+    if (marked) return this.goTo(marked);
+    if (this.tapInk(at)) return;
+    const id = this.frameAt(...at);
+    if (id) this.goTo(id);
+    else this.endNudge(false);
+  }
+
   /* People and pens */
 
   setPen(change: Partial<App["pen"]>) {
@@ -742,6 +932,7 @@ export class App {
     this.attached = null;
     this.fresh = null;
     this.note = null;
+    this.nudge = null;
     this.lines = null;
     this.depths.clear();
     this.savedIds = path ? allIds(bundle.project) : new Set();

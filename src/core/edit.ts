@@ -21,6 +21,7 @@ import {
   type Project,
   type Sheet,
   sheetPose,
+  type Slide,
   stacked,
   type Stroke,
   STRIDE,
@@ -181,6 +182,16 @@ export function joinDrawings(p: Project, canvas: string, ids: Set<string>): Proj
     slides: [...c.slides.filter((s) => !joined.has(s.id)), ...(slide ? [{ ...slide, id: into }] : [])],
   });
 }
+
+/** The drawing that `ids` are all of, or null. */
+export function wholeDrawing(c: Canvas, ids: Set<string>): string | null {
+  const [first, ...more] = wholes(c, ids);
+  return first && !more.length && first[1] ? first[0] : null;
+}
+
+/** Says how far away a drawing is, or with a null distance that it is where Markup works it out to be. */
+export const setSlide = (p: Project, canvas: string, slide: Slide): Project =>
+  setCanvas(p, canvas, (c) => ({ ...c, slides: [...c.slides.filter((s) => s.id !== slide.id), slide] }));
 
 /* Notes */
 
