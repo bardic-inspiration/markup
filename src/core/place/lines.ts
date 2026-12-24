@@ -5,7 +5,7 @@
  * `tests/fixtures/sketches`.
  */
 
-import { add, length, mul, sub } from "../camera.ts";
+import { add, length, mix, sub } from "../camera.ts";
 import type { Vec2, Vec3 } from "../model.ts";
 import type { Axis, Edge, View } from "./frame.ts";
 
@@ -55,17 +55,22 @@ export interface Option {
 /** Lines of one drawing that meet, so one distance places them all. */
 export interface Piece {
   corners: Vec2[];
-  rays: Vec3[];
   lines: Line[];
-  /** Depth of each corner, relative to the first. */
+  /** Depth of each corner, with the first at 1, or at 0 in a parallel view. */
   shape: number[];
   options: Option[];
 }
 
 /** Nearest an edge may come to the eye. */
 const NEAREST = 1 / 375;
+/** How far behind the model an edge may be and still show, as a share of its depth, or of the diagonal in a parallel view. */
+const SLACK = 0.01;
 /** How far a drawn corner may be from the edge it touches, in pixels. */
 const REACH = 16;
+/** Sine of 6 degrees. A parallel view sees a direction this close to its own end-on, which fixes no depth. */
+const END_ON = 0.1;
+/** How near two edges in one direction are seen as one, in pixels. */
+const ONE = 2;
 
 const flat = (a: Vec2 | Vec3, b: Vec2 | Vec3) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
@@ -76,14 +81,14 @@ export function along(q: Vec2, a: Vec2 | Vec3, b: Vec2 | Vec3): number {
   return l ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l)) : 0;
 }
 
-/** Depth part of the way along a segment, as the eye divides it. */
-export const depthAlong = (a: number, b: number, t: number) => 1 / ((1 - t) / a + t / b);
-
 /** Distance on the canvas from a pixel to a segment. */
 export function gap(q: Vec2, a: Vec2 | Vec3, b: Vec2 | Vec3): number {
   const t = along(q, a, b);
   return Math.hypot(q[0] - a[0] - t * (b[0] - a[0]), q[1] - a[1] - t * (b[1] - a[1]));
 }
+
+/** Whether a depth is far enough from the eye to count. A parallel view has no near side. */
+const inFront = (view: View, depth: number) => view.parallel || depth > NEAREST;
 
 /** Splits a path where it strays more than `eps` pixels from straight. Index ranges. */
 function runs(p: Vec2[], eps: number): [number, number][] {
@@ -105,13 +110,18 @@ function runs(p: Vec2[], eps: number): [number, number][] {
   return keep.slice(1).map((b, i) => [keep[i], b]);
 }
 
+/** Whether a parallel view looks along a direction of the building. */
+const endOn = (view: View, k: number) => view.parallel && 1 - view.forward[k] ** 2 < END_ON ** 2;
+
 /** The angle on the canvas between a drawn line and each direction of the building there. */
 function angles(view: View, p: Vec2, q: Vec2): number[] {
   const middle = view.at((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 1);
   const l = flat(p, q);
   return [0, 1, 2].map((k) => {
+    if (endOn(view, k)) return Infinity;
     const step: Vec3 = [0, 0, 0];
-    step[k] = 1 / 80;
+    // Without perspective a direction looks the same however long the step, so a long one can be measured at any zoom.
+    step[k] = view.parallel ? 1 : 1 / 80;
     const [u, v] = [view.see(add(middle, step)), view.see(sub(middle, step))];
     if (!u || !v) return Infinity;
     const seen = flat(u, v);
@@ -192,19 +202,26 @@ interface Pin {
 
 /**
  * Depths of the corners that disagree least with "each line runs in its direction". Pins hold
- * corners at a depth. Without any, the first corner is at 1.
+ * corners at a depth. Without any, the first corner is at 1, or at 0 in a parallel view.
  */
-function solveShape(rays: Vec3[], lines: Line[], pins?: (Pin | null)[]): number[] | null {
-  const n = rays.length;
-  const m = rays.map(() => new Array<number>(n).fill(0));
+function solveShape(view: View, corners: Vec2[], lines: Line[], pins?: (Pin | null)[]): number[] | null {
+  const n = corners.length;
+  const m = corners.map(() => new Array<number>(n).fill(0));
+  // Side by side, sight lines start apart, and the depths have to make up for it. From one eye, this stays 0.
+  const rest = new Array<number>(n).fill(0);
+  const toward = corners.map((p) => view.toward(...p));
+  const start = corners.map((p) => view.at(...p, 0));
   for (const { i, j, k, w } of lines) {
-    const [a, b] = [rays[i], rays[j]];
+    const [a, b] = [toward[i], toward[j]];
+    const apart = sub(start[j], start[i]);
     for (let c = 0; c < 3; c++) {
       if (c === k) continue;
       m[i][i] += w * a[c] * a[c];
       m[j][j] += w * b[c] * b[c];
       m[i][j] -= w * a[c] * b[c];
       m[j][i] -= w * a[c] * b[c];
+      rest[i] += w * a[c] * apart[c];
+      rest[j] -= w * b[c] * apart[c];
     }
   }
   for (let r = 0; r < n; r++) m[r][r] += 1e-9;
@@ -212,12 +229,13 @@ function solveShape(rays: Vec3[], lines: Line[], pins?: (Pin | null)[]): number[
     return solve(
       m.map((row, r) => {
         const pin = pins[r] ?? { depth: 0, w: 0 };
-        return [...row.map((v, c) => (r === c ? v + pin.w : v)), pin.w * pin.depth];
+        return [...row.map((v, c) => (r === c ? v + pin.w : v)), rest[r] + pin.w * pin.depth];
       }),
     );
   }
-  const rest = solve(m.slice(1).map((row) => [...row.slice(1), -row[0]]));
-  return rest && [1, ...rest];
+  const first = view.parallel ? 0 : 1;
+  const others = solve(m.slice(1).map((row, r) => [...row.slice(1), rest[r + 1] - row[0] * first]));
+  return others && [first, ...others];
 }
 
 /** Finds the lines of a drawing, and joins those that meet into pieces. */
@@ -275,18 +293,18 @@ export function piecesOf(view: View, ink: Ink[]): Piece[] {
     });
     if (!lines.length) continue;
     const at = own.map((i) => corners[i].at);
-    const rays = at.map((p) => view.ray(...p));
-    const shape = solveShape(rays, lines);
-    if (shape?.every((d) => d > 0)) pieces.push({ corners: at, rays, lines, shape, options: [] });
+    const shape = solveShape(view, at, lines);
+    if (shape?.every(view.shows)) pieces.push({ corners: at, lines, shape, options: [] });
   }
   return pieces;
 }
 
-/** The edges a view has in front of it. */
+/** The edges a view shows, but for those that a parallel view sees end-on. */
 export function seen(view: View, edges: (Edge & { piece?: number })[]): SeenEdge[] {
   return edges.flatMap(({ l, k, piece, ...e }) => {
+    if (endOn(view, k)) return [];
     const [a, b] = [view.see(e.a), view.see(e.b)];
-    return a && b && a[2] > NEAREST && b[2] > NEAREST ? [{ a, b, l, k, piece }] : [];
+    return a && b && inFront(view, a[2]) && inFront(view, b[2]) ? [{ a, b, l, k, piece }] : [];
   });
 }
 
@@ -296,15 +314,16 @@ export function seen(view: View, edges: (Edge & { piece?: number })[]): SeenEdge
  * the model; without it, all show.
  */
 export function optionsFor(
+  view: View,
   piece: Piece,
   edges: SeenEdge[],
   depth?: (x: number, y: number) => number,
 ): Option[] {
-  const { corners, rays, lines, shape } = piece;
+  const { corners, lines, shape } = piece;
   interface Vote {
     corner: number;
     free: boolean;
-    /** Logarithm of the scale that puts the corner on the edge. */
+    /** The step that puts the corner on the edge. */
     s: number;
     w: number;
     depth: number;
@@ -320,18 +339,22 @@ export function optionsFor(
     });
     const directions = new Set(mine.map((l) => l.k));
     const free = directions.size === 1 && ways.every((w) => w[0] * ways[0][0] + w[1] * ways[0][1] > 0);
-    for (const e of edges) {
+    const near = edges.flatMap((e) => {
       const g = gap(c, e.a, e.b);
-      if (g > REACH) continue;
+      if (g > REACH) return [];
       const t = along(c, e.a, e.b);
-      const z = depthAlong(e.a[2], e.b[2], t);
+      return [{ e, g, x: mix(e.a[0], e.b[0], t), y: mix(e.a[1], e.b[1], t), z: view.depthAlong(e.a[2], e.b[2], t) }];
+    });
+    for (const { e, g, x, y, z } of near) {
+      // Without perspective the foot of a wall is seen right behind its top, and only the top shows.
+      if (view.parallel && near.some((o) => o.e.k === e.k && o.z < z - 1e-6 && flat([o.x, o.y], [x, y]) < ONE)) continue;
       if (depth) {
-        const [x, y] = [e.a[0] + t * (e.b[0] - e.a[0]), e.a[1] + t * (e.b[1] - e.a[1])];
         const around = [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].map(([u, v]) => depth(x + u, y + v));
-        if (z > Math.max(...around) * 1.01 + 1 / 2240) continue;
+        const behind = Math.max(...around);
+        if (z > (view.parallel ? behind + SLACK : behind * (1 + SLACK) + 1 / 2240)) continue;
       }
       const w = (1 - g / 24) * Math.min(1, 0.15 + e.l * 8) * (directions.has(e.k) ? 1.4 : 1) * (free ? 1 : 0.3);
-      votes.push({ corner, free, s: Math.log(z / shape[corner]), w, depth: z, piece: e.piece });
+      votes.push({ corner, free, s: view.step(shape[corner], z), w, depth: z, piece: e.piece });
     }
   });
 
@@ -367,12 +390,13 @@ export function optionsFor(
       });
       const held = pins.filter((b) => b !== null);
       const solved = held.length
-        ? solveShape(rays, lines, pins.map((b) => b && { depth: b.vote.depth, w: 40 * b.vote.w }))
+        ? solveShape(view, corners, lines, pins.map((b) => b && { depth: b.vote.depth, w: 40 * b.vote.w }))
         : null;
-      const depths = solved?.every((d) => d > NEAREST) ? solved : shape.map((d) => d * Math.exp(t.s));
+      const depths = solved?.every((d) => inFront(view, d)) ? solved : shape.map((d) => view.moved(d, t.s));
+      const at = corners.map((p, i) => view.at(...p, depths[i]));
       let [off, all] = [0, 0];
       for (const l of lines) {
-        const d = sub(mul(rays[l.j], depths[l.j]), mul(rays[l.i], depths[l.i]));
+        const d = sub(at[l.j], at[l.i]);
         off += l.l * Math.sqrt(Math.max(0, 1 - (d[l.k] / (length(d) || 1)) ** 2));
         all += l.l;
       }

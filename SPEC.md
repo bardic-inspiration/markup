@@ -18,12 +18,6 @@ The evidence is a spike: [its brief](https://github.com/bardic-inspiration/marku
 
 A decision marked `Why:` was the agent's call unless it names the owner, and can be reversed.
 
-### Parallel views
-
-*Built by [#14](https://github.com/bardic-inspiration/markup/issues/14).*
-
-A canvas with a parallel camera takes part in [placement](docs/placement.md) too. Its sight lines never meet, so a drawing's one unknown is how far along them it lies, not its scale. Corners vote for an offset where they vote for a factor in perspective, and moving a drawing by hand doesn't change its size. Everything else is the same, plans and shifted views included.
-
 ### Ink in the model
 
 *Built by [#15](https://github.com/bardic-inspiration/markup/issues/15).*
