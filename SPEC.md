@@ -283,6 +283,7 @@ Each view in `markup.json` lists its drawings:
 - `computed` is null for a drawing that isn't placed. `plane` is `{ "point", "normal" }` for one that stands, lies flat or was put there by hand without lines.
 - `FORMAT.md` says it is worked out by Markup, where it can be wrong, and that the strokes are the source of truth.
 - The exporter gets what it needs through `Raster.sight(c): Promise<Sight | null>` and calls `read` and `settle`, so the dialog, the command line and Blender's connector give the same numbers.
+- Every view of the project is read, also those left out of the export, so a drawing's place doesn't depend on what was chosen.
 - `tests/check-exports.mjs` checks that the installed app's export of the library has placed drawings.
 
 `Why` lines and not every point: an agent needs the edges, and has the strokes for the rest.
