@@ -70,6 +70,27 @@ describe("edits", () => {
     expect(edit.erase(p, canvas.id, [50, 90], 5, true)).toBe(p);
     expect(edit.erase(edit.showLayer(p, layer, false), canvas.id, [50, 0], 5, true).canvases[0].strokes).toHaveLength(1);
   });
+  it("keeps every point's moment through repeated erasing", () => {
+    const line = stroke(layer, Array.from({ length: 21 }, (_, i) => [i * 10, 0]), { time: "2026-12-22T10:00:00Z" });
+    line.points = line.points.map((v, i) => (i % 4 === 3 ? (v / 8) * 997 : v));
+    // Each x was drawn at one moment, so a point's x says what its moment has to be.
+    const moment = (x: number) => Date.parse(line.time) + Math.round((x / 10) * 997);
+    const check = (p: typeof p0) => {
+      for (const s of p.canvases[0].strokes) {
+        expect(s.points[3]).toBe(0);
+        for (let i = 0; i < s.points.length; i += 4)
+          expect(Date.parse(s.time) + s.points[i + 3]).toBe(moment(s.points[i]));
+      }
+    };
+    const once = edit.erase(edit.addStroke(p0, canvas.id, line), canvas.id, [73, 0], 4, false);
+    const [first, second] = once.canvases[0].strokes;
+    expect(first.time).toBe(line.time);
+    expect(second.time).not.toBe(line.time);
+    check(once);
+    const twice = edit.erase(once, canvas.id, [147, 0], 4, false);
+    expect(twice.canvases[0].strokes).toHaveLength(3);
+    check(twice);
+  });
   it("shows one option at a time", () => {
     const a = edit.addLayer(p0, "option");
     const b = edit.addLayer(a.project, "option");

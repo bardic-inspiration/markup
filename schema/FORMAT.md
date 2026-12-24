@@ -24,7 +24,7 @@ In a project folder: `project.json`, `canvases/`, and the original images, PDFs 
 
 World space is right-handed, Z up, in the project's `units`. Canvas space is pixels, origin top left, y down, `size` wide and high.
 
-A stroke's `points` is one flat list, four numbers per point: x, y, pressure (0 to 1), milliseconds since the stroke began.
+A stroke's `points` is one flat list, four numbers per point: x, y, pressure (0 to 1), milliseconds since the stroke began. Rubbing out part of a stroke leaves pieces, and each piece's `time` is when its own first point was drawn.
 
 ## From a stroke to the model
 

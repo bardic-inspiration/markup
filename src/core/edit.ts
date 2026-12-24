@@ -55,16 +55,19 @@ export function erase(p: Project, canvas: string, at: Vec2, radius: number, whol
       const left = rubOut(s.points, at[0], at[1], radius + s.width / 2);
       if (!left) return [s];
       touched = true;
-      return whole ? [] : left.map((points) => ({ ...s, id: newId("s"), points: restart(points) }));
+      return whole ? [] : left.map((points) => ({ ...s, id: newId("s"), ...restart(s.time, points) }));
     });
   const next = setCanvas(p, canvas, (c) => ({ ...c, strokes: strokes(c) }));
   return touched ? next : p;
 }
 
-/** Point times count from the stroke's own start. */
-function restart(points: number[]): number[] {
-  const t0 = points[3];
-  return points.map((v, i) => (i % STRIDE === 3 ? v - t0 : v));
+/** Point times count from the stroke's own start, so a piece starts at its own first point. */
+function restart(time: string, points: number[]): Pick<Stroke, "time" | "points"> {
+  const t0 = Math.round(points[3]);
+  const began = Date.parse(time);
+  // A time that can't be read, in a file from elsewhere, stays as it is, and so do its offsets.
+  if (!t0 || Number.isNaN(began)) return { time, points };
+  return { time: new Date(began + t0).toISOString(), points: points.map((v, i) => (i % STRIDE === 3 ? v - t0 : v)) };
 }
 
 /** Ids of visible strokes mostly inside a loop. */
