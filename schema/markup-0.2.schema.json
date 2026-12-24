@@ -123,6 +123,9 @@
           "type": "string",
           "description": "When the stroke began. ISO 8601, UTC."
         },
+        "changed": {
+          "$ref": "#/$defs/changed"
+        },
         "color": {
           "type": "string",
           "pattern": "^#[0-9a-fA-F]{6}$"
@@ -153,6 +156,24 @@
         }
       }
     },
+    "changed": {
+      "type": "object",
+      "description": "When each part of a stroke or note was last changed after it was saved or sent. ISO 8601, UTC. A part that is as first drawn or written has no time. In a merge, the later time wins for each part on its own.",
+      "properties": {
+        "place": {
+          "type": "string",
+          "description": "Where it is: the points of a stroke, the pin of a note."
+        },
+        "group": {
+          "type": "string",
+          "description": "What it is part of: its layer and drawing."
+        },
+        "words": {
+          "type": "string",
+          "description": "The text of a note."
+        }
+      }
+    },
     "note": {
       "type": "object",
       "description": "A few typed words pinned to the canvas.",
@@ -176,6 +197,9 @@
         "time": {
           "type": "string",
           "description": "When it was written. ISO 8601, UTC."
+        },
+        "changed": {
+          "$ref": "#/$defs/changed"
         },
         "text": {
           "type": "string"

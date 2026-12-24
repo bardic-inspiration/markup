@@ -124,6 +124,6 @@ camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 
 ## Copies and versions
 
-Ids stay the same in every copy of a project. `removed` in `project.json` lists the ids of strokes, notes, views, layers and bases deleted after they were saved, so merging copies doesn't bring them back. Of two slides for one drawing, the later `time` counts.
+Ids stay the same in every copy of a project. `removed` in `project.json` lists the ids of strokes, notes, views, layers and bases deleted after they were saved, so merging copies doesn't bring them back. `changed` on a stroke or a note says when each part of it was last changed after it was saved or sent: `place` for its `points` or `at`, `group` for its `layer` and `drawing`, `words` for a note's `text`. A part without a time is as first drawn or written. Where two copies differ, the later time counts for each part on its own, and none is older than any. When part of a stroke is rubbed out, the pieces have new ids and keep the moment each point was drawn. Of two slides for one drawing, the later `time` counts.
 
 Markup opens projects in format 0.1, which has no drawings, notes or slides, and saves them in 0.2. Versions of Markup that read only 0.1 refuse 0.2.

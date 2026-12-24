@@ -26,7 +26,7 @@ import * as edit from "./core/edit.ts";
 import type { ExportRequest } from "./core/export/index.ts";
 import { exportProject, preview } from "./core/export/index.ts";
 import { slug } from "./core/export/select.ts";
-import { allIds, type Bundle, type Files, folderFiles, readZip, withRemovals } from "./core/format.ts";
+import { type Bundle, type Files, folderFiles, readZip } from "./core/format.ts";
 import { merge } from "./core/merge.ts";
 import { about, noteSpots } from "./core/notes.ts";
 import {
@@ -157,7 +157,6 @@ export class App {
 
   path: string | null = null;
   private saved: Project;
-  private savedIds = new Set<string>();
   private assets: Files = new Map();
   private previews = new WeakMap<Canvas, { key: string; bytes: Uint8Array }>();
   private fresh: string | null = null;
@@ -964,7 +963,6 @@ export class App {
     this.lines = null;
     this.depths.clear();
     this.surfaces.clear();
-    this.savedIds = path ? allIds(bundle.project) : new Set();
     this.store.reset(bundle.project);
     this.saved = this.project;
     this.layer = this.project.layers.findLast((l) => l.visible)?.id ?? this.project.layers[0].id;
@@ -1067,9 +1065,9 @@ export class App {
         ],
       );
       if (choice === "merge") {
-        const m = merge({ project: this.project, assets: this.assets }, bundle);
+        const m = merge({ project: this.store.stamped(), assets: this.assets }, bundle);
         for (const [k, v] of m.bundle.assets) this.assets.set(k, v);
-        this.store.apply(() => m.bundle.project, this.attached);
+        this.store.merged(m.bundle.project, this.attached);
         this.prompts.say(mergeNews(m));
         return;
       }
@@ -1180,20 +1178,26 @@ export class App {
     const path = await this.shell.pickSave(this.project.name, true);
     if (!path) return;
     await this.during(async () => {
-      await this.shell.saveProject(path, await this.filesOf(this.stamped()));
+      const before = this.project;
+      const project = this.stamped();
+      await this.shell.saveProject(path, await this.filesOf(project));
+      this.store.wentOut(project, before);
       this.prompts.say("Saved a copy to send. Open the reply here to merge it.");
     });
   }
 
-  private stamped = () => ({ ...withRemovals(this.project, this.savedIds), modified: now() });
+  private stamped(): Project {
+    const at = now();
+    return { ...this.store.stamped(at), modified: at };
+  }
 
   private async saveTo(path: string): Promise<boolean> {
     const done = await this.during(async () => {
       const before = this.project;
       const project = this.stamped();
       await this.shell.saveProject(path, await this.filesOf(project));
-      this.savedIds = allIds(project);
       const untouched = this.project === before;
+      this.store.wentOut(project, before);
       this.show((p) => ({ ...p, removed: project.removed, modified: project.modified }));
       if (untouched) this.saved = this.project;
       if (this.shell.files) this.path = path;

@@ -1,11 +1,14 @@
 /** Holds the project and its history. Snapshots share structure, so each step is cheap. */
 
-import type { Project } from "./model.ts";
+import { stamp } from "./changes.ts";
+import { now, type Project } from "./model.ts";
 
 interface Step {
   project: Project;
   /** Canvas the change happened on, so undo can show what it undid. */
   canvas: string | null;
+  /** For a merge: the last known version on the side of it that this step leads to, and on the other. */
+  known?: { to: Project; from: Project };
 }
 
 const DEPTH = 500;
@@ -15,10 +18,16 @@ export class Store {
   private future: Step[] = [];
   private listeners = new Set<() => void>();
   private held: Project | null = null;
+  /**
+   * The project as last opened, saved, sent or merged. Other copies may hold anything in it, so what
+   * differs from it was changed or deleted here.
+   */
+  private known: Project;
   project: Project;
 
   constructor(project: Project) {
     this.project = project;
+    this.known = project;
   }
 
   subscribe(fn: () => void): () => void {
@@ -60,7 +69,10 @@ export class Store {
   private step(from: Step[], to: Step[]): string | null | undefined {
     const s = from.pop();
     if (!s || this.held) return undefined;
-    to.push({ project: this.project, canvas: s.canvas });
+    const { known } = s;
+    to.push({ project: this.project, canvas: s.canvas, known: known && { to: known.from, from: known.to } });
+    // Undoing a merge deletes nothing, unless the result was saved or sent since.
+    if (known && this.known === known.from) this.known = known.to;
     // Visibility is how you're looking, not what you drew, so undo leaves it be.
     const visible = new Map(this.project.layers.map((l) => [l.id, l.visible]));
     this.project = {
@@ -83,9 +95,29 @@ export class Store {
     return this.future.length > 0;
   }
 
+  /** The project as another copy may see it: with when things were changed, and what was deleted. */
+  stamped = (at = now()): Project => stamp(this.project, this.known, at);
+
+  /** `out`, which `stamped` made from `from`, was saved or sent. */
+  wentOut(out: Project, from: Project): void {
+    this.known = out;
+    // The pieces of a stroke that is rubbed out later take its time from here.
+    this.apply((p) => (p === from && p.canvases !== out.canvases ? { ...p, canvases: out.canvases } : p), null, false);
+  }
+
+  /** Takes the result of merging a copy into `stamped`, as one step. */
+  merged(project: Project, canvas: string | null): void {
+    const from = this.known;
+    this.apply(() => project, canvas);
+    this.known = project;
+    const step = this.held ? undefined : this.past.at(-1);
+    if (step) step.known = { to: from, from: project };
+  }
+
   /** Start over with another project. */
   reset(project: Project): void {
     this.project = project;
+    this.known = project;
     this.past = [];
     this.future = [];
     this.held = null;

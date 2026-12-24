@@ -49,7 +49,6 @@ export function assignDrawings(c: Canvas): Canvas {
 
 /** An id for part of a drawing that becomes one of its own. Every other drawing is named after a stroke. */
 export const splitOffId = () => newId("d");
-export const isSplitOff = (drawing: string) => drawing.startsWith("d-");
 
 /** The drawing a note is about. Null when it is about the view, or when that drawing has no ink left. */
 export const drawingOf = (c: Canvas, n: Note): string | null =>
