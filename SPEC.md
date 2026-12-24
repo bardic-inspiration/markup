@@ -18,80 +18,6 @@ The evidence is a spike: [its brief](https://github.com/bardic-inspiration/marku
 
 A decision marked `Why:` was the agent's call unless it names the owner, and can be reversed.
 
-### Format 0.2
-
-*Built by [#7](https://github.com/bardic-inspiration/markup/issues/7).*
-
-The project gains three things: which strokes were drawn as one thing, notes, and distances set by hand. One version holds all three. `Why:` a version each would mean two more upgrades to write and test.
-
-```ts
-export const SCHEMA = "markup/0.2";
-
-interface Stroke {
-  // …as it is, and:
-  /** The drawing it belongs to: strokes made as one thing. */
-  drawing: string;
-}
-
-interface Note {
-  id: string;
-  layer: string;
-  author: string;
-  /** When it was written, ISO 8601. */
-  time: string;
-  text: string;
-  /** Pin, in canvas pixels. */
-  at: Vec2;
-  /** Text height in canvas pixels. */
-  size: number;
-  /** The drawing it is about, or null for a note on the view. */
-  drawing: string | null;
-}
-
-/** How far away someone put a drawing. */
-interface Slide {
-  /** The drawing. */
-  id: string;
-  /** Along the view axis to the middle of the drawing's box, in project units. Null once it is reset. */
-  distance: number | null;
-  author: string;
-  time: string;
-}
-
-interface Canvas {
-  // …as it is, and:
-  notes: Note[];
-  slides: Slide[];
-}
-```
-
-**Drawings.** `src/core/drawings.ts` holds `drawingFor(c: Canvas, s: Stroke): string`, called once when the pen lifts and never revisited. A stroke joins the last drawing on its canvas when it has the same layer and author, starts within 4 seconds of that drawing's last point, and comes within 1.6% of the canvas width or 13% of the extent of the two together, whichever is more. Otherwise it starts a drawing, whose id is the stroke's own id.
-
-- `Why` this rule: on the spike's fixtures it agrees with 30 of 37 choices the prototype and its user made, and the placed volume comes out the same to 0.1 m. The prototype's extra rule for heads and bodies recognizes people, which the app doesn't do. [Splitting and joining](#picking-splitting-and-joining-drawings) cover the rest.
-- `Why` the first stroke's id: two copies of an old project get the same drawings when each is opened, so they still merge.
-
-**Notes point at a drawing, not at strokes.** `Why:` erasing gives the pieces of a stroke new ids, and a list of strokes would have to follow every one. The pieces keep their drawing.
-
-**A drawing with no strokes left** is simply not there: a note about it reads as a note on the view, and its slide is ignored. Undo or a merge that brings the ink back brings the tie back.
-
-**On disk**, a canvas file keeps notes beside the strokes of their layer, `layers: [{ layer, strokes, notes }]`, and `slides` on the canvas. In `markup.json`, a view under `markups` gains `notes: [{ id, text, drawing }]`, so an agent reads the words before it opens a canvas. A layer with notes and no ink is listed too, with `bounds: null`.
-
-**Opening 0.1.** `readProject` brings a `markup/0.1` project up to date before it validates: no notes, no slides, and drawings assigned by the rule above in the order the strokes were drawn. Any other version is refused as it is now. Saving writes 0.2, which an older Markup refuses, so people passing a project around need the same version.
-
-**Merging.** Notes merge one by one, as strokes do, and `allIds` includes them, so a deleted note stays deleted. For a slide, the later `time` wins. `Merged` counts notes, and the messages say so in the app and on the command line.
-
-**Edits** (`src/core/edit.ts`):
-
-- Moving a whole drawing moves the pins of its notes. Moving it to another layer takes its notes along.
-- Moving part of a drawing to another layer splits that part off, so a drawing is always on one layer.
-- Deleting a layer deletes its notes. Deleting or erasing ink keeps the notes. `Why:` words shouldn't vanish because a line did.
-- A canvas counts as empty only without strokes *and* notes. Four places ask today, each by itself: `unsaved` and `leaveCanvas` in `src/app.ts`, `dropBlanks` in `src/core/edit.ts` and the start screen in `src/ui/ui.ts`. They share one `isEmpty(c)`.
-
-`schema/markup-0.2.schema.json` takes the place of the 0.1 file. The examples are rebuilt in 0.2.
-
-- **Not changing:** `points`, poses, layers, review status and `removed`. A note has no review status of its own; the view's covers it. `Why:` two places to say "done" would disagree.
-- **Makes false:** the format's version and file name in `AGENTS.md` (INV-5), `README.md`, `docs/README.md`, `schema/FORMAT.md` and `tests/check-exports.mjs`.
-
 ### Picking, splitting and joining drawings
 
 *Built by [#8](https://github.com/bardic-inspiration/markup/issues/8).*
@@ -134,7 +60,7 @@ One undo step makes, edits, moves or deletes a note. Notes hide with their layer
 |---|---|
 | PNG, saved previews, `images/<view>.png` | Drawn over the ink, as on screen |
 | SVG | `<text>` in the group of their layer |
-| JSON | [In the data](#format-02), and in the picture above. `<view>.ink.png` stays ink alone. |
+| JSON | [In the data](schema/FORMAT.md#drawings-and-notes), and in the picture above. `<view>.ink.png` stays ink alone. |
 | PDF, Review PDF, FDF, DXF | Left out, with a warning |
 
 `Raster.composite(c, strokes, notes)` takes the notes to draw. An export to a format without notes, of views that have some, warns: "Notes aren't in PDF, Review PDF, FDF or DXF. PNG, SVG and JSON have them.", naming only the formats asked for.

@@ -64,7 +64,7 @@
     "#6b7078"
   ],
   "removed": [],
-  "schema": "markup/0.1",
+  "schema": "markup/0.2",
   "source": null,
   "units": "m",
   "up_axis": "Z"

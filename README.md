@@ -30,7 +30,7 @@ Models: glTF/GLB, OBJ, FBX, STL, DAE and 3DM. Rhino files need saved render mesh
 
 ### Reviewing with other people
 
-*Save a copy to send* writes the project as one `.markup.zip`. The reviewer opens it, draws, sets statuses and sends it back. Open their copy while yours is open and Markup offers to merge it: new ink and views are added, deletions on either side are kept, and the later status wins.
+*Save a copy to send* writes the project as one `.markup.zip`. The reviewer opens it, draws, sets statuses and sends it back. Open their copy while yours is open and Markup offers to merge it: new ink, notes and views are added, deletions on either side are kept, and the later status wins. Everyone needs a version of Markup that reads the same format: this one saves format 0.2 and also opens 0.1.
 
 ### Blender
 
@@ -51,7 +51,7 @@ Other hosts can be added by speaking the [connector protocol](connectors/PROTOCO
 | DXF | Linework on layers. Plans are at true size and position. |
 | JSON | `markup.json`, strokes, cameras and images, for agents and scripts |
 
-The JSON export explains itself: it carries [a format description](schema/FORMAT.md) and [a JSON Schema](schema/markup-0.1.schema.json). Sketches are meant to be read as rays from one or more cameras, and the description says how.
+The JSON export explains itself: it carries [a format description](schema/FORMAT.md) and [a JSON Schema](schema/markup-0.2.schema.json). Sketches are meant to be read as rays from one or more cameras, and the description says how.
 
 ### Command line
 

@@ -3,8 +3,9 @@
 import Ajv, { type ErrorObject } from "ajv";
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import FORMAT from "../../schema/FORMAT.md?raw";
-import schema from "../../schema/markup-0.1.schema.json";
-import { type Canvas, type Project, SCHEMA, STRIDE, type Stroke } from "./model.ts";
+import schema from "../../schema/markup-0.2.schema.json";
+import { assignDrawings } from "./drawings.ts";
+import { type Canvas, type Note, type Project, SCHEMA, STRIDE, type Stroke } from "./model.ts";
 
 export { FORMAT, schema };
 export type Files = Map<string, Uint8Array>;
@@ -49,9 +50,9 @@ export function stringify(value: unknown, indent = ""): string {
   return JSON.stringify(value);
 }
 
-/** A canvas as stored: strokes grouped by layer, bottom to top. */
+/** A canvas as stored: strokes and notes grouped by layer, bottom to top. */
 export function canvasFile(c: Canvas, layers: string[]): object {
-  const { strokes, ...rest } = c;
+  const { strokes, notes, ...rest } = c;
   return {
     schema: SCHEMA,
     ...rest,
@@ -59,14 +60,15 @@ export function canvasFile(c: Canvas, layers: string[]): object {
       .map((layer) => ({
         layer,
         strokes: strokes.filter((s) => s.layer === layer).map(({ layer: _, ...s }) => s),
+        notes: notes.filter((n) => n.layer === layer).map(({ layer: _, ...n }) => n),
       }))
-      .filter((g) => g.strokes.length),
+      .filter((g) => g.strokes.length || g.notes.length),
   };
 }
 
-type StoredCanvas = Omit<Canvas, "strokes"> & {
+type StoredCanvas = Omit<Canvas, "strokes" | "notes"> & {
   schema: string;
-  layers: { layer: string; strokes: Omit<Stroke, "layer">[] }[];
+  layers: { layer: string; strokes: Omit<Stroke, "layer">[]; notes: Omit<Note, "layer">[] }[];
 };
 
 /** Everything except base files and rendered images. */
@@ -104,9 +106,23 @@ function parse(bytes: Uint8Array, where: string): Record<string, unknown> {
   }
 }
 
+const OLD = "markup/0.1";
+
+/**
+ * Gives a 0.1 canvas file the fields it lacks, so that it can be validated like any other. Each stroke
+ * is a drawing of its own until `assignDrawings` has valid strokes to look at.
+ */
+function upgradeCanvas(data: Record<string, unknown>): Record<string, unknown> {
+  const each = (list: unknown, change: (t: Record<string, unknown>) => object) =>
+    Array.isArray(list) ? list.map((t) => (t && typeof t === "object" ? change(t) : t)) : list;
+  const layers = each(data.layers, (g) => ({ ...g, notes: [], strokes: each(g.strokes, (s) => ({ ...s, drawing: s.id })) }));
+  return { ...data, schema: SCHEMA, slides: [], layers };
+}
+
 /** Reads a project through `read`, which resolves paths inside the folder or zip. */
 export async function readProject(read: (path: string) => Promise<Uint8Array>): Promise<Bundle> {
   const raw = parse(await read("project.json"), "project.json");
+  if (raw.schema === OLD) raw.schema = SCHEMA;
   if (typeof raw.schema === "string" && raw.schema.startsWith("markup/") && raw.schema !== SCHEMA) {
     throw new Error(`This project uses format ${raw.schema}, and this version of Markup reads ${SCHEMA}.`);
   }
@@ -119,7 +135,9 @@ export async function readProject(read: (path: string) => Promise<Uint8Array>): 
     ids.map(async (id) => {
       const where = `canvases/${id}.json`;
       if (!SAFE_ID.test(id)) throw new Error(`project.json lists a canvas with an unusable id: ${id}`);
-      const data = parse(await read(where), where);
+      const stored = parse(await read(where), where);
+      const old = stored.schema === OLD;
+      const data = old ? upgradeCanvas(stored) : stored;
       validate("canvas", data, where);
       const { schema: _, layers, ...canvas } = data as unknown as StoredCanvas;
       if (canvas.id !== id) throw new Error(`${where} has a different id inside: ${canvas.id}`);
@@ -131,7 +149,9 @@ export async function readProject(read: (path: string) => Promise<Uint8Array>): 
           return { ...s, layer: g.layer };
         });
       });
-      return { ...canvas, strokes };
+      const notes = layers.flatMap((g) => g.notes.map((n) => ({ ...n, layer: g.layer })));
+      const c: Canvas = { ...canvas, strokes, notes };
+      return old ? assignDrawings(c) : c;
     }),
   );
 
@@ -175,7 +195,7 @@ export function allIds(p: Project): Set<string> {
   return new Set([
     ...p.layers.map((l) => l.id),
     ...p.bases.map((b) => b.id),
-    ...p.canvases.flatMap((c) => [c.id, ...c.strokes.map((s) => s.id)]),
+    ...p.canvases.flatMap((c) => [c.id, ...c.strokes.map((s) => s.id), ...c.notes.map((n) => n.id)]),
   ]);
 }
 

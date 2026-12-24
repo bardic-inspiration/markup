@@ -60,7 +60,7 @@ Make the call, and list it in the PR under "For the owner" if they might reverse
 - **INV-2, one implementation per action.** The dialog, the command line and connectors call the same function in `src/core`.
 - **INV-3, layers.** `src/core` and `src/ink` use no DOM, three.js or Tauri. What differs between desktop and browser goes behind `src/shell/shell.ts`.
 - **INV-4, local and open.** No server, account, cloud service, CDN, paid license or key. Users never need Node. The connector bridge listens on the loopback address only, and asks for its token.
-- **INV-5, the format is a contract.** `src/core/model.ts`, `schema/markup-0.1.schema.json` and `schema/FORMAT.md` change together. Ids stay unique across copies, and deleted ids stay in `removed`, so merging a reviewer's copy never revives them.
+- **INV-5, the format is a contract.** `src/core/model.ts`, `schema/markup-0.2.schema.json` and `schema/FORMAT.md` change together. Ids stay unique across copies, and deleted ids stay in `removed`, so merging a reviewer's copy never revives them.
 
 ## Never
 

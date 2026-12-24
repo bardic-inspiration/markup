@@ -42,8 +42,11 @@ const near = (g: Vec2, s: Sample, app: App) => Math.hypot(g[0] - s.x, g[1] - s.y
 
 function begin(app: App, straight: boolean): Omit<Stroke, "points"> {
   app.onStroke();
+  const id = newId("s");
   return {
-    id: newId("s"),
+    id,
+    // Its own until the pen lifts and `addStroke` settles it.
+    drawing: id,
     layer: app.activeLayer.id,
     author: app.author.name ? app.author.id : "",
     time: now(),

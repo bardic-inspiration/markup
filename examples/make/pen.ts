@@ -57,7 +57,7 @@ export class Pen {
       return Math.round(v * 100) / 100;
     });
     const id = `s-${this.seed.toString(36)}${this.strokes.length.toString(36).padStart(4, "0")}`;
-    this.strokes.push({ id, layer, author, time: new Date(this.clock).toISOString(), color, width, line, straight, points: timed });
+    this.strokes.push({ id, layer, drawing: id, author, time: new Date(this.clock).toISOString(), color, width, line, straight, points: timed });
     this.clock += ms + 420;
   }
 
