@@ -3,7 +3,7 @@
 import type { App, Prompts } from "../app.ts";
 import type { Standard } from "../core/camera.ts";
 import * as edit from "../core/edit.ts";
-import { isEmpty, type Layer, type LayerKind, LINETYPES, type Model, newId, STATUSES, type Status, type Vec2 } from "../core/model.ts";
+import { isBlankSheet, type Layer, type LayerKind, LINETYPES, type Model, newId, STATUSES, type Status, type Vec2 } from "../core/model.ts";
 import { outlines, pathData } from "../ink/outline.ts";
 import { h, ICONS, MARK, svg } from "./dom.ts";
 import { NoteField } from "./field.ts";
@@ -135,7 +135,7 @@ export class Ui implements Prompts {
     this.bottom.replaceChildren(...this.renderBottom());
     this.progress.classList.toggle("on", this.app.busy > 0);
     const c = this.app.canvas;
-    const blank = this.app.sheet?.kind === "blank" && this.app.project.canvases.length === 1 && (!c || isEmpty(c));
+    const blank = !!this.app.sheet && isBlankSheet(this.app.project);
     this.start.hidden = !(blank && this.app.mode === "draw" && !this.app.note);
     if (c && blank) {
       const { scale, x, y } = this.app.zoom;

@@ -68,6 +68,13 @@ it("stays in front of the eye in perspective, but not in a parallel view", () =>
   expect(d === null || d > 0).toBe(true);
 });
 
+it("goes at most 50 times nearer or farther in one drag, but any distance in a parallel view", () => {
+  const far = (pose: Pose, dy: number) => dragged(drag(canvas(pose), pose, { from: [800, 500] }), [800, 500 + dy])!;
+  expect(far(front, -1e6)).toBe(20 * 50);
+  expect(far(front, 1e6)).toBe(20 / 50);
+  expect(far(flat, -1e6)).toBeGreaterThan(20 * 50);
+});
+
 it("puts a plane around the ink, on the sight lines from the eye", () => {
   const c = canvas(front);
   const { corners, eyes, handle } = railOf(c, "ink", 30);

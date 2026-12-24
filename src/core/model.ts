@@ -280,6 +280,15 @@ export function newCanvas(p: Project, word: string, size: Vec2, pose: Pose, more
 /** Whether nobody has drawn or written on a canvas. */
 export const isEmpty = (c: Canvas) => !c.strokes.length && !c.notes.length;
 
+/** Whether a project is as a new one is: only blank sheets, and nobody has drawn or written on them. */
+export const isUntouched = (p: Project) => p.bases.every((b) => b.kind === "blank") && p.canvases.every(isEmpty);
+
+/** Whether a project is one blank sheet that nobody has drawn or written on, which is where the app starts. */
+export function isBlankSheet(p: Project): boolean {
+  const [c, ...more] = p.canvases;
+  return !!c && !more.length && isEmpty(c) && p.bases.some((b) => b.id === c.base && b.kind === "blank");
+}
+
 /** Layers whose ink shows, bottom to top. */
 export const visibleLayers = (p: Project) => p.layers.filter((l) => l.visible);
 

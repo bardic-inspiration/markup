@@ -4,7 +4,7 @@ import { add, axes, dot, mul, sub } from "../camera.ts";
 import type { Box3 } from "../edit.ts";
 import { type Canvas, type Layer, type Project, STRIDE, type Vec2, type Vec3 } from "../model.ts";
 import { type Axis, type Frame, frameOf, type View, viewOf } from "./frame.ts";
-import { along, gap, type Ink, isLines, type Option, optionsFor, type Piece, piecesOf, seen } from "./lines.ts";
+import { along, gap, type Ink, isLines, isThin, type Option, optionsFor, type Piece, piecesOf, seen } from "./lines.ts";
 import { depthOn, facing, type Plane, planeOf } from "./stand.ts";
 
 /** What a canvas sees of the model. The scene supplies it; tests compute it. */
@@ -62,7 +62,7 @@ const AGREES = 0.45;
 /** How far apart two lines can be and still agree, as a share of the model's diagonal. */
 const APART = 1 / 75;
 
-/** The slow part, for one canvas. Keep it until the canvas's ink or the model changes. */
+/** The slow part, for one canvas. Keep it until the canvas's ink or pose, or the model, changes. */
 export function read(p: Project, c: Canvas, sight: Sight): Reading {
   const frame = c.base === null && p.bases.some((b) => b.kind === "model") ? frameOf(sight.edges) : null;
   if (!frame) return { canvas: c.id, seen: null };
@@ -81,7 +81,8 @@ export function read(p: Project, c: Canvas, sight: Sight): Reading {
   const depth = (x: number, y: number) => sight.depth(x / view.zoom, y / view.zoom) / frame.size;
   for (const d of lined)
     d.pieces = piecesOf(view, d.ink).map((piece) => ({ ...piece, options: optionsFor(view, piece, edges, depth) }));
-  for (const d of drawings) d.plane = planeOf(view, depth, d.ink.flatMap((s) => s.points));
+  // One thin line says nothing about what it stands on.
+  for (const d of drawings) if (!isThin(d.ink)) d.plane = planeOf(view, depth, d.ink.flatMap((s) => s.points));
   return { canvas: c.id, seen: { frame, view, drawings } };
 }
 

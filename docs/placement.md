@@ -2,11 +2,11 @@
 
 Markup works out where a drawing is in the model, without knowing what it shows. For straight lines, two facts do it: people start a line on an edge that is already there, and the lines of a building run in the directions the building runs in. Other drawings stand or lie on what is under them, and a distance set by hand beats both. The code is in `src/core/place/`. It uses no DOM and no three.js.
 
-A drawing that nothing supports is *not placed*. It is missing from the result, never put at a guessed depth.
+A drawing that nothing supports is *not placed*. It is missing from the result, not put at a guessed depth. The exception is a drawing that can [stand or lie](#standing-and-lying-drawings) on a level surface behind it. It is put there even if it was meant to be in the air, nearer by, and so are lines that found no other support. Its `how` is `ground`, and its support is the least there is.
 
 ## Using it
 
-- `read(project, canvas, sight)` is the slow part, for one canvas. Keep its result until the canvas's ink or the model changes.
+- `read(project, canvas, sight)` is the slow part, for one canvas. Keep its result until the canvas's ink or pose, or the model, changes.
 - `settle(project, readings)` settles all canvases together and returns a `Place` for each placed drawing. It changes no reading.
 - `Sight` is what a canvas sees of the model: the sharp edges of all models, and the depth at a pixel. Pass the same array of edges for every canvas, since what is worked out from it is kept with it.
 
@@ -51,7 +51,7 @@ What the lines don't place, the surface under it can. `read` finds it from `Sigh
 
 - **Standing.** A drawing at least 0.62 times as tall as it is wide, whose lowest point is on the canvas and meets a level surface, stands there: all its ink on one upright plane that faces the eye. Where that point is on the face of a low step, the surface is the one up to 44 pixels above or below, at a distance within 15%.
 - **Lying.** When the view axis is within 37° of straight down, a drawing of any shape lies flat on the level surface under the middle of its box instead.
-- **Not placed.** Anything else, such as a flat oval drawn on the ground in a low view, or a drawing that runs off the bottom of the canvas.
+- **Not placed.** Anything else, such as a flat oval drawn on the ground in a low view, or a drawing that runs off the bottom of the canvas. One thin line isn't either: it shows nothing of what it would stand on, so only edges and other views place it.
 
 Such a place has a support of 0.3, the least there is, and no lines, so no other view leans on it.
 
@@ -59,9 +59,12 @@ Such a place has a support of 0.3, the least there is, and no lines, so no other
 
 A slide with a distance wins over everything. The drawing keeps the shape its lines or its plane gave it, and moves along its sight lines until the middle of its box is that far along the view axis, growing as it recedes. In a parallel view it keeps its size, and the distance can be zero or negative, since such a view also shows what is beside and behind its eye. A reset slide, with a null distance, changes nothing.
 
+A slide stores a distance, not a factor on the computed place. A factor would mean another place each time the computed one changes, and nothing for a drawing that has none.
+
 - Lines that nothing has placed still have a shape, and are taken to be all at one distance before moving.
 - A drawing with no shape gets a plane square to the view.
 - Its support is 1, and other views lean on its lines.
+- The distance is to the middle of the box, so erasing part of the drawing moves what is left: the box is another one, and its middle goes to the same distance.
 
 The app writes one with [Nearer or farther](design-brief.md#ink-in-the-model). `src/core/place/slide.ts` turns a pointer position into a distance, and `Places.tried` settles with a distance that isn't saved, for the drag. A drawing that isn't placed starts at the distance of what the model shows behind its middle, or else of its view's target.
 
@@ -88,7 +91,7 @@ Sight lines that run side by side leave a piece one unknown as well: how far alo
 - There is one pair of level directions, so a wing at another angle isn't placed.
 - Curves are placed only as standing or lying drawings, on one flat plane.
 - Fragments with little drawn can be meters off.
-- Any single thin line is read as a building's line, so a stray stroke that ends on an edge is placed there.
+- Any single thin line is read as a building's line, so a stray stroke that ends on an edge is placed there. One that touches no edge and agrees with no other view isn't placed.
 - A drawing made in the air whose lowest point has a level surface behind it stands on that surface, however far off.
 - The model's size sets how near counts as near. A small building in a very large site has fewer edges that count.
 - An edge that runs past the eye, partly behind it, doesn't count in a perspective view.

@@ -18,7 +18,7 @@ Download the latest `markup-windows` build from the [Actions tab](https://github
 
 Markup opens on a blank sheet. Draw, or drop in an image, PDF, model or project. Two examples are there to look around in: a library on its site and a chair.
 
-- **Draw and Camera** (Tab) are the two modes. In Camera you move around; Draw starts a new canvas from exactly there. Blue frames are canvases already in the scene: tap one to go back to it.
+- **Draw and Camera** (Tab) are the two modes. In Camera you move around; Draw starts a new canvas from exactly there. Blue frames are canvases already in the scene: tap one by its marker, or where it has no ink, to go back to it.
 - **The pen** has color, lineweight and linetype behind one button. Weights are screen pixels, so the line under your hand is the same at any zoom.
 - **Select** (S) takes a whole drawing, the lines made as one thing, with a tap, and one line with a second tap. A lasso takes the lines inside it. Drag what is selected to move it. *Split off* makes part of a drawing one of its own, and *Join* makes drawings on one layer into one.
 - **Note** (N) pins a few typed words to the canvas: tap, type, and press Enter. Shift+Enter starts a line, Escape leaves things as they were. A note is about the drawing beside its pin, or else about the view. Tap a note to change or delete it, and drag its pin to move it. In Camera, the notes of all views gather in the model while *Ink in the model* is on: beside their drawing where it is placed, or else on what is under their pin. Tap one to go to its view.
@@ -34,7 +34,7 @@ Models: glTF/GLB, OBJ, FBX, STL, DAE and 3DM. Rhino files need saved render mesh
 
 ### Reviewing with other people
 
-*Save a copy to send* writes the project as one `.markup.zip`. The reviewer opens it, draws, sets statuses and sends it back. Open their copy while yours is open and Markup offers to merge it: new ink, notes and views are added, deletions on either side are kept, and the later status wins. Everyone needs a version of Markup that reads the same format: this one saves format 0.2 and also opens 0.1.
+*Save a copy to send* writes the project as one `.markup.zip`. The reviewer opens it, draws, sets statuses and sends it back. Open their copy while yours is open and Markup offers to merge it: new ink, notes and views are added, deletions on either side are kept, and the later status wins. Of ink and notes that both copies have, the copy saved later wins: what the other one moved, split, joined or reworded is lost. Everyone needs a version of Markup that reads the same format: this one saves format 0.2 and also opens 0.1.
 
 ### Blender
 
