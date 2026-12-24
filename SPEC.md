@@ -18,32 +18,6 @@ The evidence is a spike: [its brief](https://github.com/bardic-inspiration/marku
 
 A decision marked `Why:` was the agent's call unless it names the owner, and can be reversed.
 
-### The reading order
-
-*Built by [#11](https://github.com/bardic-inspiration/markup/issues/11).*
-
-`schema/FORMAT.md` tells an agent how to model from sketches, in the order that worked:
-
-1. Read the notes, captions and layer names. Then look at every view with its ink.
-2. Name the parts, and say which drawings belong to which.
-3. For each part, find the edges of the model it starts from. Keep the faces the model already fixes.
-4. Fit the remaining sizes to the ink, one view at a time.
-5. Compare the views. If they disagree a lot, the reading is probably wrong.
-6. Model it plainly, with no detail that wasn't drawn or said.
-7. Lay the ink over the result through the same cameras, and look.
-8. Report what was added that nobody drew, what was left out, and what is unclear.
-
-It says that notes outrank any guess from the ink, that loose sketches gave a massing within about 2.5 m on a building 36 m long and never dimensions, and that casting ink onto the surface behind it fails for anything that isn't in the model yet. The ray math stays.
-
-A short part, "In Blender and three.js", gives the camera of a view in each:
-
-- **three.js:** `matrixAutoUpdate = false`, `matrixWorldInverse.fromArray(view_matrix)`, `matrixWorld` its inverse, `projectionMatrix.fromArray(projection_matrix)` and its inverse. The world stays Z up. In a Y-up scene, a point (x, y, z) is (x, z, −y).
-- **Blender:** the world is the same. `matrix_world` is the inverse of `view_matrix`, which is listed by columns. With `sensor_fit` at `AUTO` and `a = aspect`: `angle = 2·atan(tan(fov_deg/2)·max(1, a))`, or `ortho_scale = height·max(1, a)`; `shift_x = shift[0]·min(1, a)/2`; `shift_y = shift[1]·min(1, 1/a)/2`.
-
-The Blender formulas give back the lens, scale and shift of all six cameras in `tests/fixtures/blender-cameras.json`, so a test can hold them without Blender.
-
-- **Makes false:** in `schema/FORMAT.md`, "To interpret a sketch in 3D, cast its rays into the model". In `README.md`, "Sketches are meant to be read as rays". In `docs/design-brief.md` section 16, what `FORMAT.md` is said to explain.
-
 ### Placing lines
 
 *Built by [#12](https://github.com/bardic-inspiration/markup/issues/12).*

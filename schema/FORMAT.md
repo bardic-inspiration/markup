@@ -34,9 +34,28 @@ World space is right-handed, Z up, in the project's `units`. Canvas space is pix
 
 A stroke's `points` is one flat list, four numbers per point: x, y, pressure (0 to 1), milliseconds since the stroke began. Rubbing out part of a stroke leaves pieces, and each piece's `time` is when its own first point was drawn.
 
+## Modeling from sketches
+
+Work in this order:
+
+1. Read the notes, the views' captions and the layer names. Then look at every view with its ink.
+2. Name the parts, and say which drawings belong to which.
+3. For each part, find the edges of the model it starts from. Keep the faces the model already fixes.
+4. Fit the remaining sizes to the ink, one view at a time.
+5. Compare the views. If they disagree a lot, the reading is probably wrong.
+6. Model it plainly, with no detail that wasn't drawn or said.
+7. Lay the ink over the result through the same cameras, and look.
+8. Report what you added that nobody drew, what you left out, and what is unclear.
+
+Notes outrank any guess from the ink.
+
+Loose sketches are good for massing, never for dimensions: three views of one new volume on a building 36 m long agreed within about 2.5 m.
+
+Don't cast the ink onto the surface behind it and model what lands there. That fails for anything that isn't in the model yet.
+
 ## From a stroke to the model
 
-Strokes are drawn on the picture plane, not on objects. Each point stands for a ray from the camera into the scene. To interpret a sketch in 3D, cast its rays into the model, or intersect rays from two or more views that show the same thing.
+Strokes are drawn on the picture plane, not on objects. Each point stands for a ray from the camera into the scene: where it lies along that ray comes from the edges of the model the part starts from, or from another view that shows the same thing.
 
 For a point (x, y) on a canvas of size (w, h):
 
@@ -49,6 +68,29 @@ For a point (x, y) on a canvas of size (w, h):
 `view_matrix` and `projection_matrix` describe the same camera, column-major, OpenGL convention: `clip = projection * view * [X, Y, Z, 1]`, then divide by w.
 
 A view with a `base` is a flat sheet seen from straight above. Its canvas pixels are the pixels of the image, or the points of the PDF page.
+
+## In Blender and three.js
+
+Render a view at its `size`, and lay `images/<view>.ink.png` over the result.
+
+**three.js.** Take the two matrices as they are. The world stays Z up: in a Y-up scene, a point (x, y, z) is (x, z, −y).
+
+```js
+const camera = new THREE.Camera();
+camera.matrixAutoUpdate = false;
+camera.matrixWorldInverse.fromArray(view_matrix);
+camera.matrixWorld.copy(camera.matrixWorldInverse).invert();
+camera.matrix.copy(camera.matrixWorld);
+camera.projectionMatrix.fromArray(projection_matrix);
+camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
+```
+
+**Blender.** The world is the same. `matrix_world` is the inverse of `view_matrix`, which is listed by columns. Set the render resolution to `size` and leave `sensor_fit` at `AUTO`. With `a = aspect`:
+
+- Perspective: `angle = 2·atan(tan(fov_deg/2)·max(1, a))`
+- Parallel: `type = "ORTHO"`, `ortho_scale = height·max(1, a)`
+- `shift_x = shift[0]·min(1, a)/2`
+- `shift_y = shift[1]·min(1, 1/a)/2`
 
 ## Review
 
