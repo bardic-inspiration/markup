@@ -530,7 +530,7 @@ The interface style in section 14 is carried by one idea: a studio table. The mo
 Two additions support answers 4 and 6:
 
 - **Merging.** Opening a returned copy of the open project offers to merge it. Ids are unique across copies, and deletions are remembered so a merge doesn't revive them.
-- **A camera a program can use.** Every exported view carries its camera as numbers and matrices, and separate images of the view, the ink and both. `FORMAT.md` says how to turn a stroke into rays.
+- **A camera a program can use.** Every exported view carries its camera as numbers and matrices, and separate images of the view, the ink and both. `FORMAT.md` says in what order to model from sketches, how to turn a stroke into rays, and how to set up a view's camera in Blender and three.js.
 
 Not verified yet: a round trip of the review PDF in Revu (R3), and the Unity and Unreal conventions in the connector protocol.
 
