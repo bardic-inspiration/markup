@@ -4,6 +4,8 @@ import * as THREE from "three";
 import { axes, dot, projectionMatrix, sub, viewMatrix, type Zoom } from "../core/camera.ts";
 import type { Box3 } from "../core/edit.ts";
 import type { Display, Pose, Sheet, Vec2, Vec3 } from "../core/model.ts";
+import type { Sight } from "../core/place/index.ts";
+import type { PlacedStroke } from "../core/place/keep.ts";
 import { buildEdges, type Edges, type ModelMesh, sharpEnds } from "./mesh.ts";
 import * as glsl from "./shaders.ts";
 
@@ -33,6 +35,8 @@ const EXPORT = { samples: 96, enough: 40, patience_ms: 4000 };
 /** Samples per screen refresh while a still view settles. */
 const PER_FRAME = 4;
 const SHADOW = 2048;
+/** Placed ink: its width in screen pixels, and how far behind a surface still counts as on it, as a share of the models' radius. */
+const INK = { width: 2, slack: 0.006 };
 const KEY = new THREE.Vector3(-0.42, -0.62, 0.78).normalize();
 
 const shader = (vertexShader: string, fragmentShader: string, uniforms: Record<string, unknown>, more = {}) =>
@@ -55,6 +59,8 @@ interface Placed {
   mesh: THREE.Mesh;
   lines: THREE.LineSegments[];
   edges: Edges | null;
+  /** The edges that show from everywhere. */
+  sharp: Float32Array;
 }
 
 interface PlacedSheet {
@@ -108,6 +114,29 @@ export class Stage {
   private sample = target(0);
   private sum = target(0);
   private count = 0;
+
+  /** Placed ink is apart from the world: only `show` draws it, never `finish` or `survey`. */
+  private ink = new THREE.Mesh(
+    new THREE.InstancedBufferGeometry(),
+    shader(glsl.INK_VERTEX, glsl.INK_FRAGMENT, {
+      veil: null, size: new THREE.Vector2(), width: 1, slack: 0, nearest: 0, parallel: false,
+    }, {
+      depthTest: false, depthWrite: false, transparent: true, side: THREE.DoubleSide,
+      // The strongest wins, so the joints of a faint line are as faint as the rest.
+      blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+    }),
+  );
+  private inkStale = false;
+  /** Whether the picture on screen has ink over it. */
+  private inked = false;
+  private veil = new THREE.WebGLRenderTarget(1, 1, {
+    depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType), generateMipmaps: false,
+  });
+  private overlay = new THREE.WebGLRenderTarget(1, 1, { generateMipmaps: false, depthBuffer: false });
+  private layer = shader(glsl.SCREEN_VERTEX, glsl.LAY_FRAGMENT, { map: null }, {
+    depthTest: false, depthWrite: false, transparent: true,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  });
   private shot: Shot | null = null;
   private shown = "";
   private timer = 0;
@@ -123,7 +152,7 @@ export class Stage {
     this.floor.frustumCulled = false;
     this.world.add(this.floor, this.papers, this.solids);
     this.camera.matrixAutoUpdate = false;
-    this.quad.frustumCulled = false;
+    this.quad.frustumCulled = this.ink.frustumCulled = false;
   }
 
   /* Contents */
@@ -136,14 +165,17 @@ export class Stage {
     const lines: THREE.LineSegments[] = [];
     if (data.lines.length) lines.push(new THREE.LineSegments(segments(data.lines), this.curveLine));
     const edges = data.index.length ? buildEdges(data) : null;
+    let sharp = new Float32Array();
     if (edges) {
       const { ends, size } = sharpEnds(edges);
+      sharp = ends;
       lines.push(new THREE.LineSegments(segments(ends, size), this.edgeLine));
     }
     for (const o of [mesh, ...lines]) o.frustumCulled = false;
     this.solids.add(mesh, ...lines);
-    this.models.set(id, { data, mesh, lines, edges });
+    this.models.set(id, { data, mesh, lines, edges, sharp });
     this.sunlit = false;
+    this.sharp = null;
     this.changed();
   }
 
@@ -156,6 +188,7 @@ export class Stage {
     }
     this.models.delete(id);
     this.sunlit = false;
+    this.sharp = null;
     this.changed();
   }
 
@@ -222,6 +255,60 @@ export class Stage {
     return [...this.models.values()].flatMap((m) => (m.data.lines.length ? [m.data.lines] : []));
   }
 
+  /** Sharp edges of all models. The same array until a model changes. */
+  private sharp: Float32Array | null = null;
+  private sharpEdges(): Float32Array {
+    if (this.sharp) return this.sharp;
+    const all = [...this.models.values()].map((m) => m.sharp);
+    const joined = new Float32Array(all.reduce((n, a) => n + a.length, 0));
+    let at = 0;
+    for (const a of all) {
+      joined.set(a, at);
+      at += a.length;
+    }
+    return (this.sharp = joined);
+  }
+
+  /** What a canvas sees of the models, for placing its ink. Its depths are looked up when first asked for. */
+  sight(pose: Pose, size: Vec2): Sight {
+    let survey: Survey | null = null;
+    return {
+      edges: this.sharpEdges(),
+      depth: (x, y) => {
+        if (x < 0 || y < 0 || x >= size[0] || y >= size[1]) return Infinity;
+        const { depth, width, height } = (survey ??= this.survey(pose, size));
+        // Rows run from the bottom.
+        return depth[(height - 1 - Math.floor((y * height) / size[1])) * width + Math.floor((x * width) / size[0])];
+      },
+    };
+  }
+
+  /** The ink to show in the model. The next `show` draws it. */
+  setInk(strokes: PlacedStroke[]) {
+    // Two points and a color for every piece. A dot is a piece that goes nowhere.
+    const pieces = strokes.reduce((n, s) => n + Math.max(1, s.points.length - 1), 0);
+    const [ends, tint] = [new Float32Array(pieces * 6), new Float32Array(pieces * 3)];
+    let i = 0;
+    for (const { color, points } of strokes) {
+      const rgb = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16) / 255);
+      for (let k = 0; k < Math.max(1, points.length - 1); k++, i++) {
+        ends.set([...points[k], ...(points[k + 1] ?? points[k])], i * 6);
+        tint.set(rgb, i * 3);
+      }
+    }
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(Float32Array.of(-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0), 3));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const both = new THREE.InstancedInterleavedBuffer(ends, 6);
+    g.setAttribute("from", new THREE.InterleavedBufferAttribute(both, 3, 0));
+    g.setAttribute("to", new THREE.InterleavedBufferAttribute(both, 3, 3));
+    g.setAttribute("tint", new THREE.InstancedBufferAttribute(tint, 3));
+    g.instanceCount = pieces;
+    this.ink.geometry.dispose();
+    this.ink.geometry = g;
+    this.inkStale = true;
+  }
+
   /** Distance along a ray to the first surface, in lengths of `direction`. */
   hit(origin: Vec3, direction: Vec3): number | null {
     const d = new THREE.Vector3(...direction);
@@ -236,12 +323,55 @@ export class Stage {
   /** Show a view now, with quick shading. Does nothing if it is already showing. */
   show(shot: Shot) {
     const key = JSON.stringify(shot);
-    if (this.shot && this.shown === key) return;
+    if (this.shot && this.shown === key) {
+      // New ink leaves the light that has settled as it is.
+      if (this.inkStale) {
+        this.layInk(shot);
+        this.present();
+      }
+      return;
+    }
     cancelAnimationFrame(this.timer);
     this.shot = shot;
     this.shown = key;
     this.begin(shot);
+    this.layInk(shot);
     this.present();
+  }
+
+  /** Draw the placed ink for a view, faint where the models hide it. */
+  private layInk(shot: Shot) {
+    this.inkStale = false;
+    const { instanceCount } = this.ink.geometry as THREE.InstancedBufferGeometry;
+    this.inked = instanceCount > 0 && this.models.size > 0;
+    if (!this.inked) return;
+    const [w, h] = shot.output;
+    for (const t of [this.veil, this.overlay]) t.setSize(w, h);
+    this.aim(shot, 0, 0);
+
+    // Sketch mode shows its own lines instead of the models, which still hide what is behind them.
+    const shown = [this.solids.visible, this.floor.visible];
+    const lines = [...this.models.values()].flatMap((m) => m.lines);
+    this.solids.visible = true;
+    this.floor.visible = false;
+    for (const l of lines) l.visible = false;
+    this.world.overrideMaterial = this.caster;
+    this.draw(this.world, this.veil);
+    this.world.overrideMaterial = null;
+    for (const l of lines) l.visible = true;
+    [this.solids.visible, this.floor.visible] = shown;
+
+    const u = this.ink.material.uniforms;
+    u.veil.value = this.veil.depthTexture;
+    u.size.value.set(w, h);
+    u.width.value = INK.width * devicePixelRatio;
+    u.slack.value = this.sphere(false).radius * INK.slack;
+    u.nearest.value = this.depthRange(shot.pose)[1] / 20000;
+    u.parallel.value = shot.pose.projection === "parallel";
+    this.gl.setRenderTarget(this.overlay);
+    this.gl.setClearColor(0, 0);
+    this.gl.clear();
+    this.gl.render(this.ink, this.camera);
   }
 
   /** The view has stopped moving: let the light settle in over the next moments. */
@@ -267,6 +397,7 @@ export class Stage {
     const before = this.shot;
     cancelAnimationFrame(this.timer);
     this.begin(shot);
+    this.inked = false;
     if (this.lit(shot)) this.light(shot);
     this.present();
     take(this.canvas);
@@ -453,6 +584,9 @@ export class Stage {
     u.count.value = this.count;
     u.blend.value = Math.min(1, this.count / 30);
     this.pass(this.shower, null);
+    if (!this.inked) return;
+    this.layer.uniforms.map.value = this.overlay.texture;
+    this.pass(this.layer, null);
   }
 
   /**
@@ -465,7 +599,8 @@ export class Stage {
     const rt = new THREE.WebGLRenderTarget(width, height, { type: THREE.FloatType, generateMipmaps: false });
     const lines = [...this.models.values()].flatMap((m) => m.lines);
     for (const l of lines) l.visible = false;
-    const { visible } = this.papers;
+    // A view may be settling, and goes on with what it shows.
+    const shown = [this.papers.visible, this.floor.visible, this.solids.visible];
     this.papers.visible = false;
     this.layFloor();
     this.floor.visible = pose.position[2] > this.floor.position.z;
@@ -477,15 +612,15 @@ export class Stage {
     this.gl.clear();
     this.gl.render(this.world, this.camera);
     for (const l of lines) l.visible = true;
-    this.papers.visible = visible;
+    [this.papers.visible, this.floor.visible, this.solids.visible] = shown;
     const rgba = new Float32Array(width * height * 4);
     this.gl.readRenderTargetPixels(rt, 0, 0, width, height, rgba);
     rt.dispose();
     const [depth, sun] = [new Float32Array(width * height), new Float32Array(width * height)];
     for (let i = 0; i < depth.length; i++) {
-      const [far, lit, , hit] = rgba.subarray(i * 4, i * 4 + 4);
+      const [far, hit] = [rgba[i * 4], rgba[i * 4 + 3]];
       depth[i] = hit && far < 1e19 ? far : Infinity;
-      sun[i] = hit ? lit : 1;
+      sun[i] = hit ? rgba[i * 4 + 1] : 1;
     }
     return { depth, sun, width, height };
   }

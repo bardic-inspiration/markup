@@ -5,7 +5,7 @@ import type { Canvas, Pose, Vec2, Vec3 } from "../core/model.ts";
 import { within } from "../ink/geometry.ts";
 
 /** The one color in the interface. It never appears in the model or the ink palette. */
-const BLUE = "33, 86, 255";
+export const BLUE = "33, 86, 255";
 
 export interface Frame {
   canvas: Canvas;
@@ -160,12 +160,18 @@ export function drawFrame(ctx: CanvasRenderingContext2D, f: Frame, active: boole
   ctx.restore();
 }
 
-/** The frame under a point: a marker first, then the smallest frame around it. */
-export function frameAt(frames: Frame[], x: number, y: number): Frame | null {
+/** The frame whose marker is under a point. */
+export function markerAt(frames: Frame[], x: number, y: number): Frame | null {
   const near = frames
     .map((f) => ({ f, d: Math.hypot(f.center[0] - x, f.center[1] - y) }))
     .filter(({ d }) => d < 22)
     .sort((a, b) => a.d - b.d)[0];
-  if (near) return near.f;
+  return near?.f ?? null;
+}
+
+/** The frame under a point: a marker first, then the smallest frame around it. */
+export function frameAt(frames: Frame[], x: number, y: number): Frame | null {
+  const marked = markerAt(frames, x, y);
+  if (marked) return marked;
   return frames.filter((f) => f.strength > 0.05 && within(f.corners, x, y)).sort((a, b) => a.area - b.area)[0] ?? null;
 }

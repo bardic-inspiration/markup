@@ -148,7 +148,7 @@ The UI is fluid and simple, with as few buttons as possible.
 
 - A simple toggle between **draw mode** and **camera mode**.
 - A new file opens a single canvas in top view, in draw mode.
-- In camera mode, the user moves around the scene. Tapping an existing canvas navigates to it.
+- In camera mode, the user moves around the scene. Tapping an existing canvas, by its marker or a part of it without ink, navigates to it. A tap on [ink in the model](#ink-in-the-model) picks that drawing.
 - Switching to draw mode from anywhere in space creates a new canvas at that camera setting.
 - Switching to draw mode on an existing canvas opens it instead of creating a new one.
 - Goals:
@@ -157,10 +157,10 @@ The UI is fluid and simple, with as few buttons as possible.
 
 **Proposal: deciding "on an existing canvas" by state, not distance**
 
-- **Attached:** tapping a canvas flies the camera to its pose and attaches to it. Draw mode opens it.
+- **Attached:** tapping a canvas, by its marker or a part of it without ink, flies the camera to its pose and attaches to it. Draw mode opens it.
 - **Detached:** any camera move after that detaches. Draw mode then creates a new canvas, however close it is to an old one, so there's no unwanted snapping.
 - **Near-duplicates:**
-  - A new canvas that never gets a stroke is dropped when the user leaves it.
+  - A new canvas that never gets a stroke or a note is dropped when the user leaves it.
   - A new canvas very close to an existing one shows the old one as a faint ghost, with a small "add to this one" chip that fades after a few seconds. Ignoring it keeps the new canvas.
 - **Feedback:** the toggle shows its target ("new view" or the canvas's name) before the first stroke.
 - **Open:** thresholds for "very close" (camera position, direction, field of view), to tune by testing.
@@ -221,12 +221,13 @@ The export controls are simple: one button and a choice of formats, like Save As
 
 ### 5.6 Words behind a sketch (Decided)
 
-The app doesn't collect the meaning of a sketch. People write their own prompt and attach the files, or they work in a well-documented repository where the markups are just another layer.
+Notes collect the meaning of a sketch in the author's own words, and the app doesn't interpret them. People may also write their own prompt and attach the files, or work in a well-documented repository where the markups are just another layer.
 
 **Proposal:**
 - Every export is self-describing: a schema version and a short plain-language format description travel with it.
 - Layer and view names carry most of the intent.
 - An optional one-line caption per canvas is available, never required.
+- A note is a few typed words pinned to the canvas, usually about a drawing: "volume, roof, plinth". Notes are never required either.
 
 ---
 
@@ -311,7 +312,7 @@ Layers in exports (**Proposal**):
 
 ```json
 {
-  "schema": "markup/0.1",
+  "schema": "markup/0.2",
   "project": { "units": "m", "up_axis": "Z", "source": "rhino" },
   "layers": [
     { "id": "L1", "name": "Building updates", "kind": "topic" },
@@ -470,7 +471,7 @@ Answered 2026-12-22. These settle the matching **Open** marks in the sections ab
 | 3. Plot units or screen units for lineweights? | Screen. |
 | 4. Real-time or asynchronous review? | Asynchronous. |
 | 5. Handwriting recognition in v1? | No. |
-| 6. Name the model objects a sketch touches? | Not yet; an engine can deduce that. The intent is not to draw *on* the objects but to project from one or several perspective viewports to interpret an overlay. |
+| 6. Name the model objects a sketch touches? | Not yet; an engine can deduce that. The intent is not to draw *on* the objects but to project from one or several perspective viewports to interpret an overlay. The edges a drawing starts on do say [where it is](placement.md). |
 | 7. Operating systems? | Windows. |
 | 8. Open source? | Yes, Apache 2.0. |
 | 9. A working name? | Still open. The build uses "Markup". |
@@ -528,7 +529,46 @@ The interface style in section 14 is carried by one idea: a studio table. The mo
 
 Two additions support answers 4 and 6:
 
-- **Merging.** Opening a returned copy of the open project offers to merge it. Ids are unique across copies, and deletions are remembered so a merge doesn't revive them.
-- **A camera a program can use.** Every exported view carries its camera as numbers and matrices, and separate images of the view, the ink and both. `FORMAT.md` says how to turn a stroke into rays.
+- **Merging.** Opening a returned copy of the open project offers to merge it. Ids are unique across copies, and deletions are remembered so a merge doesn't revive them. A saved stroke or note keeps a time for each part of it that is changed: where it is, what it is part of (drawing and layer), and what a note says. Where copies differ, the later change of each part wins, so a note keeps new words when the other copy moves its drawing. The times come from comparing with the project as last opened, saved, sent or merged, whenever a copy goes out or comes in. No edit has to record anything, a change is as late as the save, send or merge after it, and undoing something others already have counts as a change. A time is never older than the one it replaces, in case that came from a clock that runs ahead. When neither copy has the later time, as in copies from before 0.2, the copy saved later wins, as it does for view names, captions and layer names.
+- **Merging what was rubbed out or brought back.** The pieces of a line that was partly rubbed out are merged as versions of that line: they go where the other copy moved, split or joined it. They are recognized by the moment each point was drawn. When both copies rub out parts of one line, both sets of pieces stay. Ink and notes that come back after their deletion was sent, as undo does, get a new id, because the old one stays deleted everywhere. Not everything comes back this way: a layer, view, sheet or model whose deletion was sent goes again with the reply, along with its ink, and a distance that was sent and then undone returns with it.
+- **A camera a program can use.** Every exported view carries its camera as numbers and matrices, and separate images of the view, the ink and both. `FORMAT.md` says in what order to model from sketches, how to turn a stroke into rays, and how to set up a view's camera in Blender and three.js.
 
 Not verified yet: a round trip of the review PDF in Revu (R3), and the Unity and Unreal conventions in the connector protocol.
+
+### Drawings, notes and distances
+
+The [format](../schema/FORMAT.md) keeps three things beside the ink: which strokes were drawn as one thing, notes, and distances set by hand.
+
+- **What makes a drawing.** A stroke joins the last drawing on its canvas when it has the same layer and author, starts within 4 seconds of that drawing's last point, and comes within 1.6% of the canvas width or 13% of the extent of the two together, whichever is more. Otherwise it starts one. This is settled when the pen lifts and never revisited. On the sketches of the spike it agrees with 30 of 37 choices its prototype and user made. The prototype also recognized heads and bodies; the app doesn't interpret what is drawn.
+- **A drawing is named after its first stroke**, so two copies of a 0.1 project get the same drawings when each is opened, and still merge.
+- **Notes point at a drawing, not at strokes.** Erasing gives the pieces of a stroke new ids, and the pieces keep their drawing.
+- **Words outlive lines.** Deleting ink keeps the notes about it, which then read as notes on the view. If the ink comes back, so does the tie. Deleting a layer deletes its notes.
+- **A drawing is always on one layer.** Moving it takes its notes along, and moving part of it splits that part off. When copies disagree, merging puts all of it on the layer of its stroke regrouped last. Ink that one copy moved to a layer the other deleted stays where the other had it.
+- **Select picks what was drawn as one thing.** A tap picks the drawing, a second tap the one line, and a lasso the lines inside it. Drawings show only when picked: a list of them is one more panel for something people rarely need.
+- **The grouping can be put right.** *Split off* gives part of a drawing a new id, without its notes or slide. *Join* makes drawings on one layer into one: it takes the id of the earliest, all their notes and the latest slide. Both survive a merge. When the other copy later put some of the strokes joined elsewhere, those stay out of the join.
+- **A merge never leaves a distance on a drawing that nobody gave one.** A slide doesn't say which strokes it was for, and a join can bring one along. So when copies regrouped a drawing differently and the distance may have been for ink that is elsewhere now, it goes, and has to be set again. When the other copy joined all of the drawing to another, the distance goes along, and the later of the two counts. One case can't be told: when a part is split off, given a distance and joined back between two saves, nothing in the file shows it.
+- **A note has no review status.** The view's covers it: two places to say "done" would disagree.
+- **Making and changing a note.** A tap with the Note tool (`N`), beside Select in the bar, sets the pin and opens a text field there. Enter or a press elsewhere keeps it, `Ctrl+S` keeps it and saves, Shift+Enter starts a line, Escape leaves things as they were, and an empty note isn't kept. A tap on a note, with Note or Select, opens it; its bar has Delete. Dragging the pin moves it. Making, editing, moving and deleting are one undo step each.
+- **What a note is about** is chosen when its pin is put down: the nearest visible drawing within 2.5% of the canvas width, on whose layer the note goes, or else the view, on the active layer. While a note is open, its drawing has the selection's dashed box.
+- **How a note looks.** Black Host Grotesk with a white halo, up and to the right of a small black dot, or on the side with room. No card and no color. Lines break at 32 characters between words (`noteLines` in `src/core/notes.ts`, for every renderer), so nothing has to measure text for them to agree. It is 15 screen pixels high when made, stored in canvas pixels as a lineweight is. Notes hide with their layer and work the same on sheets.
+- **Notes in exports.** PNG pictures, saved previews and `images/<view>.png` draw them over the ink, as on screen; `<view>.ink.png` stays ink alone. SVG has a dot and a `<text>` in the group of their layer. JSON has them as data. PDF, Review PDF, FDF and DXF leave them out, and an export to one of those, of views with notes, warns. Each of the four would need text handling of its own (fonts in PDF, appearance streams in annotations, styles in DXF) and a check in the software that opens it, and an agent in Blender or three.js reads the JSON.
+
+### Ink in the model
+
+Drawings that Markup [can place](placement.md) show as lines in the model.
+
+- **In draw mode** you see what the *other* views placed, under the canvas you are drawing on. That is how one view guides the next.
+- **In camera mode** you see all of it. A film, and the canvas you are standing in, then carry only the ink that isn't placed, so each stroke shows once.
+- **One lineweight.** Placed lines are solid, in the ink's color, and 2 screen pixels wide at any distance or zoom. Behind the model they are thinner and faint, in Arctic and in Sketch. Ink a little behind a surface (0.6% of the model's radius) counts as on it, since a hand is never exact.
+- **Hidden layers** hide their ink here too, and so do options that aren't showing.
+- **Notes** show in camera mode, so that words from several views gather around the part they are about. A note about a placed drawing is beside its ink, at the point drawn nearest its pin. A note about the view, or about ink that isn't placed, is on the surface under its pin; where there is none, and on a sheet, it stays on its film (`noteSpots` in `src/core/notes.ts`). They look as on a canvas, 15 screen pixels high at any distance, and are never faint, also behind the model. Words that would cover another note's words or pin move up, or down if they hang below their pin, with a thin line back to it. They follow hidden layers, the toggle and a drawing being moved. Without a model there are none.
+- **The toggle** (`I`) is in both modes, on at start and not saved. It is left out on sheets and without a model, where it would do nothing.
+- **The title block** says "3 of 4 in the model", counting the drawings on layers that show. Its tooltip says what helps when some aren't placed.
+- **Exports and previews** show a view's own ink and nothing from others. Placed ink is a layer of its own that only the screen gets, apart from the scene that pictures and depths are drawn from.
+- **Nearer or farther** is a plane to drag, not a number to type: from beside the sight lines, how far is something you can see. The camera swings 60° off the drawing's sight line, a little above. The plane is square to the drawing's view, around its ink, with thin lines back to the eye and a handle, in the interface's blue. A label gives the distance from that view in project units.
+  - **What it takes.** One whole drawing: *Select* one in Draw, or tap placed ink in Camera. A tap in camera mode goes to the first of these under it: a note, which goes to its view; a frame's marker; placed ink; the rest of a frame.
+  - **The drag** keeps the pointer on the sight line, and seen straight along it, up is farther. It stops within 7 screen pixels of the computed place. One drag is one undo step.
+  - **Getting out.** *Done*, `Esc` or a tap on nothing. A drawing picked in Draw goes back to its view with *Done*, `Esc` or `Tab`.
+- **Markup finds where ink is, and an agent finds what it is.** No drawing turns into a person, a column or any other form.
+- **Places in the JSON export** give an agent each drawing's straight lines, plane and box, labeled as computed, and not every placed point: it needs the edges, and has the strokes for the rest.
+- **No second pane** beside the canvas, as the spike's prototype had. Tab already swaps between the two, and two live 3D views would halve both.

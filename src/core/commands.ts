@@ -5,7 +5,7 @@
 
 import { exportProject, type ExportRequest, FORMATS, type Format, type Raster } from "./export/index.ts";
 import type { Bundle, Files } from "./format.ts";
-import { merge } from "./merge.ts";
+import { merge, type Merged } from "./merge.ts";
 
 export type Command =
   | ({ name: "export"; project?: string; out: string } & ExportRequest)
@@ -118,7 +118,7 @@ export async function run(command: Command, host: Host): Promise<Result> {
       for (const copy of command.copies) {
         const m = merge(bundle, await host.open(copy));
         bundle = m.bundle;
-        lines.push(`${copy}: ${count(m.strokes, "stroke")}, ${count(m.canvases, "view")} added`);
+        lines.push(`${copy}: ${count(m.strokes, "stroke")}, ${count(m.notes, "note")}, ${count(m.canvases, "view")} added, ${m.changed} changed`);
       }
       await host.save(command.project, bundle);
       return { lines, warnings: [] };
@@ -129,6 +129,18 @@ export async function run(command: Command, host: Host): Promise<Result> {
 }
 
 export const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/** What a merge brought in, for the person who opened the copy. */
+export function mergeNews(m: Merged): string {
+  const news = [
+    m.strokes && count(m.strokes, "stroke"),
+    m.notes && count(m.notes, "note"),
+    m.canvases && count(m.canvases, "new view"),
+    m.changed && count(m.changed, "change"),
+  ].filter((t) => t !== 0);
+  if (!news.length) return "Merged. This copy had no new or changed ink or notes.";
+  return `Merged ${[news.slice(0, -1).join(", "), news.at(-1)].filter(Boolean).join(" and ")}.`;
+}
 
 export const isZip = (path: string) => /\.zip$/i.test(path);
 

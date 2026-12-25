@@ -2,323 +2,137 @@
 
 What Markup will do and doesn't yet. Each section describes one piece of design in the present tense, as if built, and names the plan that builds it. The PR that builds a section moves it into [`docs/`](docs/README.md) and deletes it here.
 
-## Sketches in space
+## Fixes from the review of sketches in space
 
 *Plan: [#5](https://github.com/bardic-inspiration/markup/issues/5).*
 
-Someone sketches a new volume over three views of a model. Markup shows where those lines land in the model, so the next view can be drawn over them, and hands an agent working in Blender or three.js the ink, a few words about it, and the computed positions.
-
-The evidence is a spike: [its brief](https://github.com/bardic-inspiration/markup/blob/67c2925/spike/sketch-to-space/BRIEF.md), prototype and fixtures at commit `67c2925`. The branch never merges, so a task copies what it needs from there.
-
-**Three rules hold in every section:**
-
-- **Markup finds where ink is. The agent finds what it is.** No drawing turns into a person, a column or any other form.
-- **Ink is never shown at a guessed depth.** A drawing that nothing supports is *not placed*, and says so.
-- **Integrations stay as they are.** Blender is the only host. There is no new connector, dependency, export format or change to `src-tauri`, and `npm run check` can test every section without Blender, a review tool or a graphics card. `Why:` the owner asked for a lean surface that is easy to test.
+[The review of the build](https://github.com/bardic-inspiration/markup/pull/35#issuecomment-8049347733) found eight things to put right. These sections settle them on the build's integration branch, before it merges.
 
 A decision marked `Why:` was the agent's call unless it names the owner, and can be reversed.
 
-### Point times after erasing
+### Placement that keeps up with many views
 
-*Built by [#6](https://github.com/bardic-inspiration/markup/issues/6).*
+*Built by [#37](https://github.com/bardic-inspiration/markup/issues/37).*
 
-A stroke's `time` is when its first point was drawn, and each point counts milliseconds from there. Rubbing out part of a stroke leaves pieces that keep both: each piece's `time` moves on by the offset of its own first point.
+`settle` gives the same places as it does today, several times faster, so that a project of twenty views doesn't stop the pen.
 
-`restart` in `src/core/edit.ts` zeroes the offsets and leaves `time` alone, so a later piece claims to have been drawn earlier than it was. [Drawings](#format-02) are told apart by these times, and so are the markups in a review PDF.
+It compares every line with every line of the other views, on the main thread, after each stroke and twice for each step of a drag. Measured on copies of the extension sketch, two drawings to a view:
 
-### Format 0.2
-
-*Built by [#7](https://github.com/bardic-inspiration/markup/issues/7).*
-
-The project gains three things: which strokes were drawn as one thing, notes, and distances set by hand. One version holds all three. `Why:` a version each would mean two more upgrades to write and test.
-
-```ts
-export const SCHEMA = "markup/0.2";
-
-interface Stroke {
-  // …as it is, and:
-  /** The drawing it belongs to: strokes made as one thing. */
-  drawing: string;
-}
-
-interface Note {
-  id: string;
-  layer: string;
-  author: string;
-  /** When it was written, ISO 8601. */
-  time: string;
-  text: string;
-  /** Pin, in canvas pixels. */
-  at: Vec2;
-  /** Text height in canvas pixels. */
-  size: number;
-  /** The drawing it is about, or null for a note on the view. */
-  drawing: string | null;
-}
-
-/** How far away someone put a drawing. */
-interface Slide {
-  /** The drawing. */
-  id: string;
-  /** Along the view axis to the middle of the drawing's box, in project units. Null once it is reset. */
-  distance: number | null;
-  author: string;
-  time: string;
-}
-
-interface Canvas {
-  // …as it is, and:
-  notes: Note[];
-  slides: Slide[];
-}
-```
-
-**Drawings.** `src/core/drawings.ts` holds `drawingFor(c: Canvas, s: Stroke): string`, called once when the pen lifts and never revisited. A stroke joins the last drawing on its canvas when it has the same layer and author, starts within 4 seconds of that drawing's last point, and comes within 1.6% of the canvas width or 13% of the extent of the two together, whichever is more. Otherwise it starts a drawing, whose id is the stroke's own id.
-
-- `Why` this rule: on the spike's fixtures it agrees with 30 of 37 choices the prototype and its user made, and the placed volume comes out the same to 0.1 m. The prototype's extra rule for heads and bodies recognizes people, which the app doesn't do. [Splitting and joining](#picking-splitting-and-joining-drawings) cover the rest.
-- `Why` the first stroke's id: two copies of an old project get the same drawings when each is opened, so they still merge.
-
-**Notes point at a drawing, not at strokes.** `Why:` erasing gives the pieces of a stroke new ids, and a list of strokes would have to follow every one. The pieces keep their drawing.
-
-**A drawing with no strokes left** is simply not there: a note about it reads as a note on the view, and its slide is ignored. Undo or a merge that brings the ink back brings the tie back.
-
-**On disk**, a canvas file keeps notes beside the strokes of their layer, `layers: [{ layer, strokes, notes }]`, and `slides` on the canvas. In `markup.json`, a view under `markups` gains `notes: [{ id, text, drawing }]`, so an agent reads the words before it opens a canvas. A layer with notes and no ink is listed too, with `bounds: null`.
-
-**Opening 0.1.** `readProject` brings a `markup/0.1` project up to date before it validates: no notes, no slides, and drawings assigned by the rule above in the order the strokes were drawn. Any other version is refused as it is now. Saving writes 0.2, which an older Markup refuses, so people passing a project around need the same version.
-
-**Merging.** Notes merge one by one, as strokes do, and `allIds` includes them, so a deleted note stays deleted. For a slide, the later `time` wins. `Merged` counts notes, and the messages say so in the app and on the command line.
-
-**Edits** (`src/core/edit.ts`):
-
-- Moving a whole drawing moves the pins of its notes. Moving it to another layer takes its notes along.
-- Moving part of a drawing to another layer splits that part off, so a drawing is always on one layer.
-- Deleting a layer deletes its notes. Deleting or erasing ink keeps the notes. `Why:` words shouldn't vanish because a line did.
-- A canvas counts as empty only without strokes *and* notes. Four places ask today, each by itself: `unsaved` and `leaveCanvas` in `src/app.ts`, `dropBlanks` in `src/core/edit.ts` and the start screen in `src/ui/ui.ts`. They share one `isEmpty(c)`.
-
-`schema/markup-0.2.schema.json` takes the place of the 0.1 file. The examples are rebuilt in 0.2.
-
-- **Not changing:** `points`, poses, layers, review status and `removed`. A note has no review status of its own; the view's covers it. `Why:` two places to say "done" would disagree.
-- **Makes false:** the format's version and file name in `AGENTS.md` (INV-5), `README.md`, `docs/README.md`, `schema/FORMAT.md` and `tests/check-exports.mjs`.
-
-### Picking, splitting and joining drawings
-
-*Built by [#8](https://github.com/bardic-inspiration/markup/issues/8).*
-
-With Select, a tap picks the whole drawing under it. A second tap on a picked drawing picks the one line. A lasso picks lines, as it does now.
-
-The selection bar offers what fits the selection:
-
-| Button | When | Does |
-|---|---|---|
-| Split off | The selection is part of one drawing | Gives those strokes a drawing of their own: `splitDrawing(p, canvas, ids)` |
-| Join | It touches several drawings on one layer | Makes them one, with the id of the earliest: `joinDrawings(p, canvas, ids)` |
-
-A joined drawing has the notes of all its parts, and the latest slide among them. A split part starts with neither, and gets a new id.
-
-- **Not changing:** the look of the canvas. Drawings show only when picked. `Why:` a list of them, as in the prototype, is one more panel for something people rarely need.
-
-### Notes
-
-*Built by [#9](https://github.com/bardic-inspiration/markup/issues/9).*
-
-A note is a few typed words pinned to the canvas, usually about a drawing. "Volume, roof, plinth" told an agent more than any reading of the shapes did.
-
-- **Making one.** The Note tool (`N`) sits in the bar beside Select. A tap sets the pin and opens a text field there. Enter or a tap elsewhere keeps it, Shift+Enter starts a line, Escape leaves things as they were. An empty note isn't kept.
-- **What it is about.** The nearest visible drawing within 2.5% of the canvas width of the pin, and the note goes on that drawing's layer. With none that near, it is about the view and goes on the active layer. While a note is open, its drawing has the selection's dashed box around it.
-- **Changing it.** A tap on a note, with Note or Select, opens it. Dragging its pin moves it and ties it to whatever it lands beside. Its bar has Delete.
-- **How it looks.** Black Host Grotesk with a white halo, up and to the right of a small black dot, or on the side with room. No card and no color. Lines break at 32 characters, by `noteLines(text)` in `src/core/notes.ts`, which every renderer uses. `Why:` a fixed break needs no text measuring, so a picture, an SVG and the screen agree.
-- **Size.** 15 screen pixels when made, stored in canvas pixels as a lineweight is.
-
-One undo step makes, edits, moves or deletes a note. Notes hide with their layer. They work the same on sheets.
-
-- **Not changing:** captions, and handwriting, which stays ink.
-- **Makes false:** `docs/design-brief.md` 5.6, "The app doesn't collect the meaning of a sketch." Notes collect it in the author's own words, and the app still doesn't interpret them.
-
-### Notes in pictures
-
-*Built by [#10](https://github.com/bardic-inspiration/markup/issues/10).*
-
-| Output | Notes |
-|---|---|
-| PNG, saved previews, `images/<view>.png` | Drawn over the ink, as on screen |
-| SVG | `<text>` in the group of their layer |
-| JSON | [In the data](#format-02), and in the picture above. `<view>.ink.png` stays ink alone. |
-| PDF, Review PDF, FDF, DXF | Left out, with a warning |
-
-`Raster.composite(c, strokes, notes)` takes the notes to draw. An export to a format without notes, of views that have some, warns: "Notes aren't in PDF, Review PDF, FDF or DXF. PNG, SVG and JSON have them.", naming only the formats asked for.
-
-`Why` not everywhere: each of those four needs text handling of its own (fonts in PDF, appearance streams in annotations, styles in DXF) and a check in the software that opens it. The owner works in Blender and three.js, which read the JSON.
-
-The library example gets three typed notes, so CI's export of the installed app covers them.
-
-- **Makes false:** nothing. `README.md` "Exports" gains the table's last row.
-
-### The reading order
-
-*Built by [#11](https://github.com/bardic-inspiration/markup/issues/11).*
-
-`schema/FORMAT.md` tells an agent how to model from sketches, in the order that worked:
-
-1. Read the notes, captions and layer names. Then look at every view with its ink.
-2. Name the parts, and say which drawings belong to which.
-3. For each part, find the edges of the model it starts from. Keep the faces the model already fixes.
-4. Fit the remaining sizes to the ink, one view at a time.
-5. Compare the views. If they disagree a lot, the reading is probably wrong.
-6. Model it plainly, with no detail that wasn't drawn or said.
-7. Lay the ink over the result through the same cameras, and look.
-8. Report what was added that nobody drew, what was left out, and what is unclear.
-
-It says that notes outrank any guess from the ink, that loose sketches gave a massing within about 2.5 m on a building 36 m long and never dimensions, and that casting ink onto the surface behind it fails for anything that isn't in the model yet. The ray math stays.
-
-A short part, "In Blender and three.js", gives the camera of a view in each:
-
-- **three.js:** `matrixAutoUpdate = false`, `matrixWorldInverse.fromArray(view_matrix)`, `matrixWorld` its inverse, `projectionMatrix.fromArray(projection_matrix)` and its inverse. The world stays Z up. In a Y-up scene, a point (x, y, z) is (x, z, −y).
-- **Blender:** the world is the same. `matrix_world` is the inverse of `view_matrix`, which is listed by columns. With `sensor_fit` at `AUTO` and `a = aspect`: `angle = 2·atan(tan(fov_deg/2)·max(1, a))`, or `ortho_scale = height·max(1, a)`; `shift_x = shift[0]·min(1, a)/2`; `shift_y = shift[1]·min(1, 1/a)/2`.
-
-The Blender formulas give back the lens, scale and shift of all six cameras in `tests/fixtures/blender-cameras.json`, so a test can hold them without Blender.
-
-- **Makes false:** in `schema/FORMAT.md`, "To interpret a sketch in 3D, cast its rays into the model". In `README.md`, "Sketches are meant to be read as rays". In `docs/design-brief.md` section 16, what `FORMAT.md` is said to explain.
-
-### Placing lines
-
-*Built by [#12](https://github.com/bardic-inspiration/markup/issues/12).*
-
-Lines of a building can be placed without knowing what they are: they start on edges that already exist, and they run in the building's directions. `src/core/place/` does it, with no DOM and no three.js.
-
-```ts
-/** What a canvas sees of the model. The scene supplies it; tests compute it. */
-export interface Sight {
-  /** Sharp edges of all models: six numbers each, world space. The same array for every canvas. */
-  edges: Float32Array;
-  /** Distance along the view axis to the model at a canvas pixel. Infinity where there is none. */
-  depth(x: number, y: number): number;
-}
-
-export interface Place {
-  drawing: string;
-  canvas: string;
-  /** What fixed it: edges of the model, other views, the ground, or a person. */
-  how: "edges" | "views" | "ground" | "hand";
-  /** 0 to 1. Below 0.3 a drawing isn't placed. */
-  support: number;
-  /** Every point of every stroke, in the world. */
-  strokes: { id: string; points: Vec3[] }[];
-  /** The straight lines found, where there are any. */
-  lines: { stroke: string; from: Vec3; to: Vec3 }[];
-  box: Box3;
-}
-
-/** The slow part, for one canvas. Keep it until the canvas's ink or the model changes. */
-export function read(p: Project, c: Canvas, sight: Sight): Reading;
-/** The quick part: settles all canvases together. Drawings missing from the map aren't placed. */
-export function settle(p: Project, readings: Reading[]): Map<string, Place>;
-```
-
-The method is the prototype's `wire.js`, described in section 4 of the spike's brief: split into straight runs, give each run a direction, join corners within one drawing, solve the shape, let corners vote for a distance, then let views settle together. Four things differ:
-
-| | Prototype | Here | Why |
+| Views | Drawings | `settle` today | With the first change below |
 |---|---|---|---|
-| Directions | World axes | Up, and the strongest right-angled pair of level directions among the model's edges, by length. World axes when that pair holds under a fifth of the level edge length. | With the model turned 30°, world axes read 3 of 6 drawings as lines and placed 5 of 12 pieces. The model's own directions gave the unturned result to the centimeter. The pair holds 67% in the library and 46% in the chair. |
-| Lengths in space | Meters | Shares of the model's diagonal: 1.5 m becomes 1/75 of it, 14 m becomes 1/8, and so on from the library's 112 m | At 1:100 the prototype finds none of the library's 1,936 edges, and none in the chair. Shares gave the same result at 1:100, 1:1 and in millimeters. |
-| Lengths on the canvas | Pixels | Pixels of a canvas 1600 wide, scaled to the canvas | Canvases are as wide as the window or image they came from. |
-| Camera | Its own | `src/core/camera.ts`, which has lens shift | The prototype ignores shift. |
+| 3 | 6 | 16 ms | 6 ms |
+| 12 | 24 | 482 ms | 94 ms |
+| 24 | 48 | 2,255 ms | 326 ms |
 
-- Drawings support each other across views only if they can be seen together: never two options of one group.
-- Only canvases without a sheet take part, and only when the project has a model. A canvas with a parallel camera isn't placed until [parallel views](#parallel-views) are built.
-- `tests/fixtures/sketches/` holds the spike's three fixture files as they are. The tests load `examples/library.markup/bases/library.glb` through `src/scene/models.ts`, which works in Node, and work out depth by hand as the spike's `check.mjs` does. The packed `model.json` isn't copied.
+Four fifths of that is `agreement` in `src/core/place/index.ts`. Two changes:
 
-Known limits, for `docs/placement.md`: one pair of level directions, so a wing at another angle isn't placed. Curves aren't placed. Little-drawn fragments can be meters off. The thresholds were tuned on one person's sketches of one model.
+- **`agreement` allocates nothing for each pair of lines.** It works on plain numbers: the direction picks which two coordinates to compare, and a line already farther aside than the best one is skipped. In a trial, every number of the result stayed the same to 1e-15.
+- **A drag settles once per step.** What the views say without any distance set by hand doesn't change while a drawing is dragged, so it is kept:
 
-- **Not changing:** `src/core/guides.ts` keeps to the world axes. `Why:` guides help the hand and must not jump when a model is replaced.
-- **Makes false:** `docs/design-brief.md` 14, answer 6, only in part: objects a sketch touches still aren't named, but the model's edges place the ink.
-
-### Standing drawings and hand distances
-
-*Built by [#13](https://github.com/bardic-inspiration/markup/issues/13).*
-
-What the lines can't place:
-
-- **Standing.** A drawing at least 0.62 times as tall as it is wide, whose lowest point meets a level surface, stands there: all its ink on one upright plane that faces the eye. The surface is read from `Sight.depth`, so no height map of the model is needed: level means a normal within 37° of up, within 9 pixels of the point. Where the point is on the face of a low step, it is the level surface up to 44 pixels above or below, at a distance within 15%. On the spike's fixtures this finds the ground for 16 of the 18 upright drawings, within 0.4 m of the prototype. The other two run off the bottom of the canvas and are not placed.
-- **Looking down.** When the view axis is within 37° of straight down, the drawing lies on the level surface under its middle instead.
-- **Not placed.** Anything else, including a flat oval drawn on the ground in a low view. `Why:` the prototype finds those rings, but by recognizing a round base, and that is left for later.
-- **By hand.** A slide with a distance wins over everything. The drawing keeps the shape its lines or its plane gave it, moved along its sight lines until the middle of its box is that far away; it grows as it recedes. One that was not placed gets a plane facing the eye. `support` is 1, and other views may lean on it.
-
-A hand distance belongs to the drawing and is saved with it. Computed places are never saved: they follow from the ink and the model, and would go stale when Blender sends a new version. `Why` a distance and not a factor: a factor would mean something else each time the computed place changes, and nothing at all for a drawing that has none.
-
-### Parallel views
-
-*Built by [#14](https://github.com/bardic-inspiration/markup/issues/14).*
-
-In a parallel view the sight lines never meet, so a drawing's one unknown is how far along them it lies, not its scale. Corners vote for an offset where they vote for a factor in perspective, and moving a drawing by hand doesn't change its size. Everything else is the same, plans and shifted views included.
-
-### Ink in the model
-
-*Built by [#15](https://github.com/bardic-inspiration/markup/issues/15).*
-
-Placed ink shows as lines in the model, in the drawing's colors, thinner behind the model and faint.
-
-- **In draw mode** you see what the *other* views placed, under the canvas you are drawing on. That is how one view guides the next.
-- **In camera mode** you see all of it. A film then carries only the ink that isn't placed, so each stroke shows once.
-- **A toggle**, "Ink in the model (`I`)", in both modes. It is on by default and not saved in the project.
-- **The title block** says how many drawings of this view are placed, as "3 of 4 in the model". Its tooltip says what helps: start a line on an edge of the model, or draw the same thing from another view.
-
-`App.places()` holds the result. It is worked out when the view is still, as the sketch wireframe is, by the same `read` and `settle` everything else calls. Each canvas's reading is kept until its strokes, its pose or the model change; its depth picture isn't kept. `Stage.sight(pose, size): Sight` comes from `survey` and `sharpEnds`. The prototype took 7 to 9 ms per drawing.
-
-- **Not changing:** exported pictures and previews show a view's own ink and nothing from others.
-- **Left out:** a second pane beside the canvas, as in the prototype. `Why:` Tab already swaps between the two, and two live 3D views would halve both.
-
-### Moving a drawing nearer or farther
-
-*Built by [#16](https://github.com/bardic-inspiration/markup/issues/16).*
-
-In draw mode, the selection bar has "Nearer or farther" when one whole drawing is picked. In camera mode, tapping placed ink picks its drawing.
-
-Either way the camera swings to the side of it, and the drawing's plane appears: a blue rectangle around the ink, thin sight lines from its corners back to the eye, and a handle. Dragging the plane or the handle slides it along the sight lines, and the ink grows or shrinks with it. It stops lightly at the computed place. A label gives the distance. "Reset distance" sets the slide's `distance` to null.
-
-One drag is one undo step. A drawing that isn't placed starts at the distance of what the model shows behind its middle, or of the view's target where there is nothing.
-
-### Notes in camera mode
-
-*Built by [#17](https://github.com/bardic-inspiration/markup/issues/17).*
-
-A note about a placed drawing shows beside that ink in the model, so words from several views gather around the same part. A note about the view, or about ink that isn't placed, marks the surface under its pin; where there is none, it stays on its film. Notes that would overlap stack. A tap flies to the note's own view.
-
-They show and hide with "Ink in the model".
-
-### Places in the JSON export
-
-*Built by [#18](https://github.com/bardic-inspiration/markup/issues/18).*
-
-Each view in `markup.json` lists its drawings:
-
-```json
-"drawings": [{
-  "id": "s-4k1x9a",
-  "layer": "layer-building",
-  "strokes": ["s-4k1x9a", "s-0p2m7c"],
-  "notes": ["note-7qd01z"],
-  "bounds": [312, 180, 905, 640],
-  "computed": {
-    "how": "edges",
-    "support": 0.82,
-    "lines": [{ "stroke": "s-4k1x9a", "from": [-14.5, -5.3, 11.2], "to": [-14.5, 11.5, 11.2] }],
-    "plane": null,
-    "box": { "min": [-14.6, -5.4, 11.2], "max": [-6.0, 11.6, 17.0] }
-  }
-}]
+```ts
+/** What the canvases say together, with no distance set by hand. */
+export interface Alone {
+  places: Map<string, Place>;
+  forms: Map<Drawing, Form>;
+}
+export function alone(p: Project, readings: Reading[]): Alone;
+/** `known` is what `alone` gave for the same readings and layers. Left out, it is worked out. */
+export function settle(p: Project, readings: Reading[], known?: Alone): Map<string, Place>;
 ```
 
-- `computed` is null for a drawing that isn't placed. `plane` is `{ "point", "normal" }` for one that stands, lies flat or was put there by hand without lines.
-- `FORMAT.md` says it is worked out by Markup, where it can be wrong, and that the strokes are the source of truth.
-- The exporter gets what it needs through `Raster.sight(c): Promise<Sight | null>` and calls `read` and `settle`, so the dialog, the command line and Blender's connector give the same numbers.
-- Every view of the project is read, also those left out of the export, so a drawing's place doesn't depend on what was chosen.
-- `tests/check-exports.mjs` checks that the installed app's export of the library has placed drawings.
+`Places` in `keep.ts` keeps an `Alone` until a reading, or the id, kind or group of a layer, changes. A slide doesn't change it. `step` and `tried` both pass it on.
 
-`Why` lines and not every point: an agent needs the edges, and has the strokes for the rest.
+The time still grows with the square of the number of lines. `docs/placement.md` says so, with measured times for 3, 12 and 24 views.
+
+`Why` not a worker: this is enough for the sizes measured, and a worker needs its own copy of every reading.
+
+Three rules of placement get the test they lack: a parallel view leaves out directions within 6° of its axis, a canvas is read again when its size changes, and a line loses the support of a line that has moved since it was put there.
+
+- **Not changing:** what is placed, where, and with what support. `read`, and the order of work in `App.locate`.
+- **Makes false:** `docs/placement.md`, "three canvases take a few milliseconds to settle". The comment "Settling is quick" in `src/app.ts`.
+
+### A time each for layer and drawing
+
+*Built by [#38](https://github.com/bardic-inspiration/markup/issues/38).*
+
+A stroke or note says separately when its layer and when its drawing last changed, so that one person's change of layer and another's split or join both hold.
+
+```ts
+export interface Changed {
+  /** Where it is: a stroke's `points`, a note's `at`. */
+  place?: string;
+  /** Its `layer`. */
+  layer?: string;
+  /** Its `drawing`. */
+  drawing?: string;
+  /** What a note says: its `text`. */
+  words?: string;
+}
+```
+
+`layer` and `drawing` take the place of `group`. Everything that `group` decides goes to one of them:
+
+| Rule | Looks at |
+|---|---|
+| Which layer all of a drawing goes on (`together`) | `layer` |
+| Ink moved to a layer that the other copy deleted stays where that copy had it (`latest`) | `layer` |
+| Whether a distance still holds for the strokes left in a drawing (`own`) | `drawing` |
+
+- **What now holds:** a drawing put on another layer keeps that layer when the other copy later splits or joins it, and a split holds when the other copy later puts the whole drawing on another layer.
+- **A join and a change of layer:** when one copy joins two drawings and the other puts one of them on another layer, all of the joined drawing goes on that layer. `Why:` a drawing is always on one layer, and a layer somebody chose beats one nobody touched.
+- **Moving part of a drawing to another layer** still splits it off, so it changes both.
+
+The format stays 0.2. The owner agreed to change it, because 0.2 hasn't shipped. A `group` time, which only development builds wrote, is ignored.
+
+Some tests in `tests/project.test.ts` and `tests/changes.test.ts` move a stroke to another layer to take it out of a join. That no longer does so. They split it off instead, and still check what they checked.
+
+- **Not changing:** `place` and `words`, when times are written, and what happens when neither copy has the later time.
+- **Makes false:** in `README.md`, "which drawing and layer it belongs to" as one thing. In `docs/design-brief.md` section 16, "what it is part of (drawing and layer)". In `schema/FORMAT.md` and its copies in the examples, and in the schema, `group`.
+
+### Notes that follow a join
+
+*Built by [#39](https://github.com/bardic-inspiration/markup/issues/39).*
+
+A note goes along when the other copy joins its drawing to another, as a distance does.
+
+After a merge, some notes name a drawing with no ink left. For each, look at the copies that had ink in that drawing. When all that is left of one copy's strokes there is in one other drawing, and that copy had this other drawing too, the note is about that one, and on its layer. Otherwise the note stays as it is, and reads as one about the view.
+
+- `Why` only a drawing that the copy had too: one that is new to it was split off by the other person, and words shouldn't move onto part of what they were about. `own` has the same rule for distances. A trial without it gave results that depended on the order of merging.
+- The pieces of a line that was rubbed out count as that line, as they do elsewhere in a merge.
+- Following is part of the merge, not a change that somebody made, so it writes no time.
+- **Not changing:** a note whose drawing was deleted, or went to several drawings, keeps its words and reads as one about the view.
+- **Makes false:** nothing. `docs/design-brief.md` section 16 says that a join takes "all their notes" and survives a merge, and this makes it true. The section gains the rule.
+
+### One name for a drawing in copies from 0.1
+
+*Built by [#40](https://github.com/bardic-inspiration/markup/issues/40).*
+
+Two copies of a 0.1 project can name one drawing differently. It is named after its first stroke when the copy is opened, and that stroke may have been rubbed out in one of them. A merge treats the two names as one, so notes and distances keep their drawing.
+
+Before anything else in a view is merged: where both copies have a stroke, on the same layer, with a different `drawing` and no `changed.drawing` on either side, those two drawings are one. It takes the id of the one begun first in either copy, or the lower id when they began together. It has the strokes and notes of both and the latest slide, as after a join, and nothing gets a time.
+
+- `Why` only on the same layer: in 0.1, moving a stroke to another layer put it in another drawing without leaving a time. Treating those as one would undo the move.
+One test in `tests/project.test.ts` merges a join that has no times, which only development builds wrote. The rule reads it the same way: one drawing, with the distance on it.
+
+- **Not changing:** `assignDrawings`, and drawings that somebody split or joined, which have times.
+- **Makes false:** `docs/design-brief.md` section 16, "two copies of a 0.1 project get the same drawings when each is opened". They do only when they hold the same ink.
+
+### The rest of a line comes from the later copy
+
+*Built by [#41](https://github.com/bardic-inspiration/markup/issues/41).*
+
+What a merge has no time for (a stroke's color, width and linetype, a note's size) comes from the copy saved later, as it did before parts had times. The app can't change these on ink that is there, but a script or an agent that edits the files can. `Merged.changed` counts a stroke or note that differs in any field but `changed`, so the message mentions it.
+
+Two statements in the docs are put right with it:
+
+- **Rubbing out part of a line that the other copy deleted** leaves the pieces. Neither copy has the line any more, so nothing shows that they came from it. `README.md` says that "deletions on either side are kept", and gains the exception, as `docs/design-brief.md` section 16 does.
+- **Why notes aren't in Review PDF and FDF.** The brief gives appearance streams as the reason for annotations, but the PDF export already writes a text annotation without one, for the review status. What holds is that nobody has tried notes in Revu, and that the owner asked for lean integrations.
+
+`Why` notes stay out all the same: this corrects a reason, not the decision.
 
 ## Open questions
 
-Nothing is built on these.
+Nothing is built on these. The first two are about [placing drawings in the model](docs/placement.md), which began as a spike: its brief, prototype and fixtures are at [commit `67c2925`](https://github.com/bardic-inspiration/markup/tree/67c2925/spike/sketch-to-space).
 
 - **What does the last line in View 11 mean?** In the spike's fixtures it carries the roof's edge 5.6 m on into the hill. Only the person who drew it knows. The tests leave it out.
 - **Does placement hold for other hands and models?** The tests cover a turned, a scaled and a shifted library, which are still one person's sketches of one building. New sketches go in `tests/fixtures/sketches/` as they come.

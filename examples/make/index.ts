@@ -5,6 +5,8 @@
  */
 
 import { type Canvas, type Model, newProject, type Pose, type Project, type Stroke, type Vec2, type Vec3 } from "../../src/core/model.ts";
+import { assignDrawings } from "../../src/core/drawings.ts";
+import { about } from "../../src/core/notes.ts";
 import { type Files, projectFiles } from "../../src/core/format.ts";
 import { BACK, chair, HALF, SEAT } from "./chair.ts";
 import { BAR, COURT, FLOOR, library, TREES } from "./library.ts";
@@ -27,14 +29,22 @@ const flat = (position: Vec3, target: Vec3, up: Vec3, height: number): Pose => (
 const layer = (id: string, name: string, more = {}) =>
   ({ id: `layer-${id}`, name, kind: "topic" as const, group: null, visible: true, created: BEGAN, ...more });
 
-function view(id: string, name: string, caption: string, pose: Pose, status: Canvas["review"]["status"], strokes: Stroke[]): Canvas {
+/** A few typed words, pinned by the author of the ink they are written in. */
+type Typed = [text: string, at: Vec2, style: Style];
+
+function view(id: string, name: string, caption: string, pose: Pose, status: Canvas["review"]["status"], strokes: Stroke[], typed: Typed[] = []): Canvas {
   const review = { status, by: status === "open" ? null : BEN.name, at: status === "open" ? null : BEGAN };
-  return { id: `view-${id}`, name, caption, base: null, size: SIZE, pose, host: null, guides: [], review, created: BEGAN, strokes };
+  return assignDrawings({ id: `view-${id}`, name, caption, base: null, size: SIZE, pose, host: null, guides: [], review, created: BEGAN, strokes, notes: typed.map(([text, at, style], i) => (
+    { id: `note-${id}-${i + 1}`, layer: style.layer, author: style.author, time: BEGAN, text, at, size: 22, drawing: null }
+  )), slides: [] });
 }
 
 function project(id: string, name: string, more: Pick<Project, "layers" | "canvases">): Project {
   const model: Model = { id: `model-${id}`, kind: "model", name, file: `bases/${id}.glb`, up_axis: "Y" };
-  return { ...newProject(name), id: `project-example-${id}`, created: BEGAN, modified: BEGAN, authors: [ADA, BEN], bases: [model], ...more };
+  const p = { ...newProject(name), id: `project-example-${id}`, created: BEGAN, modified: BEGAN, authors: [ADA, BEN], bases: [model], ...more };
+  // Each note is about the drawing by its pin, and on its layer, as if put down with the Note tool.
+  const canvases = p.canvases.map((c) => ({ ...c, notes: c.notes.map((n) => ({ ...n, ...about(p, c, n.at, n.layer) })) }));
+  return { ...p, canvases };
 }
 
 const add = (a: Vec2, b: Vec2): Vec2 => [a[0] + b[0], a[1] + b[1]];
@@ -102,7 +112,9 @@ function approach(): Canvas {
   stand(1, -13.2, 0);
   stand(4.4, -11.6, 0.4, {}, -0.03);
   stand(-26.6, -24, 0, { width: 2.6 }, 0.03);
-  return view("approach", "Courtyard approach", "Longer reach, no pier", pose, "open", pen.strokes);
+  return view("approach", "Courtyard approach", "Longer reach, no pier", pose, "open", pen.strokes, [
+    ["Carry the fins round the new end", [1172, 300], building],
+  ]);
 }
 
 function court(): Canvas {
@@ -147,7 +159,9 @@ function court(): Canvas {
   seat(-1.72, -0.03);
   const [a, b] = [pen.at([11.4, 0.2, FLOOR]), pen.at([11.4, 0.2, FLOOR + 1.72])];
   pen.person(a, a[1] - b[1]);
-  return view("court", "Inside the court", "Water, one tree, a round bench", pose, "accepted", pen.strokes);
+  return view("court", "Inside the court", "Water, one tree, a round bench", pose, "accepted", pen.strokes, [
+    ["Still water, no jets", [274, 718], { ...landscape, color: INK.blue }],
+  ]);
 }
 
 function plan(): Canvas {
@@ -174,7 +188,9 @@ function plan(): Canvas {
   pen.trace([[COURT.x, COURT.y, 0], [-2.4, -33, 0]], { line: "dashed", width: 2.4 });
   pen.curve([on(-1.3, -27.6), on(3.5, -29), on(9, -29), on(14.5, -27.2)], { width: 2.4 });
   pen.note(["Keep this open", "to the water"], add(on(3.2, -30), [-26, 6]), 17);
-  return view("plan", "Site plan", "The walk and the planting", pose, "open", pen.strokes);
+  return view("plan", "Site plan", "The walk and the planting", pose, "open", pen.strokes, [
+    ["Jetty stays as it is", [1112, 876], landscape],
+  ]);
 }
 
 /* The chair */

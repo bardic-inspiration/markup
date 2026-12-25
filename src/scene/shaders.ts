@@ -171,6 +171,83 @@ export const LINE_FRAGMENT = /* glsl */ `
   void main() { color = vec4(encode(vec3(gray)), alpha * vStrength); }
 `;
 
+/**
+ * Placed ink: each piece of a line is a bar with round ends, a fixed width on screen. Its colors
+ * are the ink's own, not light, and it is laid over the finished picture.
+ */
+export const INK_VERTEX = /* glsl */ `
+  in vec3 from;
+  in vec3 to;
+  in vec3 tint;
+  uniform vec2 size;
+  uniform float width;
+  uniform float nearest;
+  uniform bool parallel;
+  flat out vec2 vFrom;
+  flat out vec2 vTo;
+  flat out vec2 vDepth;
+  flat out vec3 vTint;
+  flat out vec4 vLens;
+  vec2 onScreen(vec3 v) {
+    vec4 p = projectionMatrix * vec4(v, 1.0);
+    return (p.xy / p.w * 0.5 + 0.5) * size;
+  }
+  void main() {
+    vec3 a = (viewMatrix * vec4(from, 1.0)).xyz;
+    vec3 b = (viewMatrix * vec4(to, 1.0)).xyz;
+    if (!parallel) {
+      // Cut off what is behind the eye.
+      vec2 d = -vec2(a.z, b.z);
+      if (max(d.x, d.y) <= nearest) { gl_Position = vec4(2.0, 2.0, 0.0, 1.0); return; }
+      if (d.x < nearest) a = mix(a, b, (nearest - d.x) / (d.y - d.x));
+      if (d.y < nearest) b = mix(b, a, (nearest - d.y) / (d.x - d.y));
+    }
+    vFrom = onScreen(a);
+    vTo = onScreen(b);
+    vDepth = -vec2(a.z, b.z);
+    vTint = tint;
+    vLens = vec4(projectionMatrix[2][2], projectionMatrix[3][2], projectionMatrix[2][3], projectionMatrix[3][3]);
+    vec2 run = vTo - vFrom;
+    vec2 along = dot(run, run) > 1e-8 ? normalize(run) : vec2(1.0, 0.0);
+    vec2 corner = position.xy * (width * 0.5 + 1.0);
+    vec2 at = (position.x < 0.0 ? vFrom : vTo) + along * corner.x + vec2(-along.y, along.x) * corner.y;
+    // Always inside the near and far planes: ink reaches past the models, and hides by the veil.
+    gl_Position = vec4(at / size * 2.0 - 1.0, 0.0, 1.0);
+  }
+`;
+/** `veil` is the depth of the models. Behind them a line is thinner and faint. */
+export const INK_FRAGMENT = /* glsl */ `
+  flat in vec2 vFrom;
+  flat in vec2 vTo;
+  flat in vec2 vDepth;
+  flat in vec3 vTint;
+  flat in vec4 vLens;
+  out vec4 color;
+  uniform sampler2D veil;
+  uniform float width;
+  uniform float slack;
+  uniform bool parallel;
+  void main() {
+    vec2 run = vTo - vFrom;
+    vec2 at = gl_FragCoord.xy - vFrom;
+    float t = clamp(dot(at, run) / max(dot(run, run), 1e-8), 0.0, 1.0);
+    float depth = parallel ? mix(vDepth.x, vDepth.y, t) : 1.0 / mix(1.0 / vDepth.x, 1.0 / vDepth.y, t);
+    float raw = texelFetch(veil, ivec2(gl_FragCoord.xy), 0).r;
+    float z = raw * 2.0 - 1.0;
+    float surface = -(vLens.y - z * vLens.w) / (z * vLens.z - vLens.x);
+    float behind = raw < 1.0 ? smoothstep(slack, slack * 2.0, depth - surface) : 0.0;
+    float reach = width * 0.5 * mix(1.0, 0.7, behind);
+    float alpha = clamp(reach + 0.5 - distance(at, run * t), 0.0, 1.0) * mix(1.0, 0.3, behind);
+    color = vec4(vTint * alpha, alpha);
+  }
+`;
+export const LAY_FRAGMENT = /* glsl */ `
+  in vec2 vUv;
+  out vec4 color;
+  uniform sampler2D map;
+  void main() { color = texture(map, vUv); }
+`;
+
 export const SHEET_VERTEX = /* glsl */ `
   out vec2 vUv;
   void main() { vUv = uv; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }

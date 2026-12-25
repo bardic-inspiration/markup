@@ -6,7 +6,7 @@ import { nearestAci } from "../src/core/export/dxf.ts";
 import { exportProject, FORMATS, type Format } from "../src/core/export/index.ts";
 import { apply } from "../src/core/export/annotations.ts";
 import { pageMatrix } from "../src/core/export/pdf.ts";
-import { pdf, raster, sample, stroke, wave } from "./helpers.ts";
+import { note, pdf, PNG, raster, sample, stroke, wave } from "./helpers.ts";
 
 const all = Object.keys(FORMATS) as Format[];
 const decode = (b?: Uint8Array) => new TextDecoder().decode(b);
@@ -38,6 +38,37 @@ it("writes every format in one go", async () => {
       "view-01.svg",
     ].sort(),
   );
+});
+
+it("lists notes by layer, then by view, in markup.json", async () => {
+  const b = await sample();
+  const view = b.project.canvases[1];
+  const [line] = view.strokes;
+  const [ink] = b.project.layers;
+  const words = edit.addLayer(b.project, "topic");
+  const hidden = edit.addLayer(words.project, "topic");
+  const p = edit.setCanvas(edit.showLayer(hidden.project, hidden.layer.id, false), view.id, {
+    notes: [
+      note(ink.id, { id: "roof", text: "Roof", drawing: line.id }),
+      note(ink.id, { id: "gone", text: "Pier", drawing: "s-erased" }),
+      note(words.layer.id, { id: "view", text: "Too tall" }),
+      note(hidden.layer.id, { id: "secret" }),
+    ],
+  });
+  const { files } = await exportProject({ ...b, project: p }, { formats: ["json"] }, raster);
+  const { markups, schema } = JSON.parse(decode(files.get("markup.json")));
+  expect(schema).toBe("markup/0.2");
+  expect(markups).toHaveLength(2);
+  const there = markups[0].views.find((v: { view: string }) => v.view === view.id);
+  expect(there).toMatchObject({ strokes: 2, bounds: expect.any(Array) });
+  expect(there.notes).toEqual([
+    { id: "roof", text: "Roof", drawing: line.id },
+    { id: "gone", text: "Pier", drawing: null },
+  ]);
+  expect(markups[1].views).toEqual([
+    { view: view.id, strokes: 0, bounds: null, notes: [{ id: "view", text: "Too tall", drawing: null }] },
+  ]);
+  expect(decode(files.get("canvases/view-01.json"))).not.toContain("secret");
 });
 
 describe("options", () => {
@@ -104,6 +135,23 @@ describe("pdf", () => {
     expect(decode(files.get("plan.fdf")).match(/\/Subtype \/Ink/g)).toHaveLength(3);
   });
 
+  it("tells the pieces of an erased stroke apart by the pause between them", async () => {
+    const b = await sample();
+    const [sheet] = b.project.canvases;
+    const inkAfterErasing = async (msPerPoint: number) => {
+      const line = stroke(b.project.layers[0].id, wave(100, 100));
+      line.points = line.points.map((v, i) => (i % 4 === 3 ? (v / 8) * msPerPoint : v));
+      const whole = edit.setCanvas(b.project, sheet.id, { strokes: [line] });
+      const project = edit.erase(whole, sheet.id, [line.points[60], line.points[61]], 12, false);
+      expect(project.canvases[0].strokes).toHaveLength(2);
+      const { files } = await exportProject({ ...b, project }, { formats: ["fdf"] }, raster);
+      return decode(files.get("plan.fdf")).match(/\/Subtype \/Ink/g)!.length;
+    };
+    // The rubbed-out part took a few points' time: well over the pause, then well under it.
+    expect(await inkAfterErasing(2000)).toBe(2);
+    expect(await inkAfterErasing(8)).toBe(1);
+  });
+
   it("marks up rotated originals", async () => {
     const b = await sample();
     const bases = b.project.bases.map((x) => ({ ...x, size: [360, 500] as [number, number] }));
@@ -160,5 +208,76 @@ describe("commands", () => {
     });
     await expect(run({ name: "export", formats: ["svg"], out: "o", views: ["Lobby"] }, host)).rejects.toThrow(/no view called/i);
     await expect(run({ name: "nope" } as never, host)).rejects.toThrow(/Unknown command/);
+  });
+});
+
+describe("notes", () => {
+  /** The sample with a note on the view, one on a hidden layer and one for each of two options. */
+  async function noted() {
+    const b = await sample();
+    const view = b.project.canvases[1];
+    const [ink] = b.project.layers;
+    const one = edit.addLayer(b.project, "option");
+    const two = edit.addLayer(one.project, "option");
+    const hidden = edit.addLayer(two.project, "topic");
+    const p = edit.setCanvas(edit.showLayer(hidden.project, hidden.layer.id, false), view.id, {
+      notes: [
+        note(ink.id, { id: "roof", text: 'Roof & <eaves> "low", and longer than one line', at: [100, 200], size: 20 }),
+        note(one.layer.id, { id: "a", text: "First" }),
+        note(two.layer.id, { id: "b", text: "Second" }),
+        note(hidden.layer.id, { id: "secret", text: "Secret" }),
+      ],
+    });
+    // Both options, though only one shows at a time.
+    const layers = [ink, one.layer, two.layer].map((l) => l.name);
+    return { bundle: { ...b, project: p }, ink, layers, options: [one.layer, two.layer] };
+  }
+
+  it("draws each picture's own notes, and none on the ink alone", async () => {
+    const { bundle, layers } = await noted();
+    const drawn: string[] = [];
+    const inks: unknown[][] = [];
+    const spy = {
+      ...raster,
+      ink: async (...args: unknown[]) => (inks.push(args), PNG),
+      composite: async (...[c, , notes]: Parameters<typeof raster.composite>) => {
+        if (c.id === bundle.project.canvases[1].id) drawn.push(notes.map((n) => n.id).join());
+        return PNG;
+      },
+    };
+    await exportProject(bundle, { formats: ["png", "json"], layers }, spy);
+    // PNG and images/<view>.png share a picture per option.
+    expect(drawn).toEqual(["roof,a", "roof,b"]);
+    expect(inks.every((args) => args.length === 2)).toBe(true);
+  });
+
+  it("writes them into SVG as text in their layer's group", async () => {
+    const { bundle, ink, layers, options } = await noted();
+    const { files, warnings } = await exportProject(bundle, { formats: ["svg"], layers }, raster);
+    expect(warnings).toEqual([]);
+    const svg = decode([...files].find(([k]) => k.startsWith("view-01."))![1]);
+    const group = (id: string) => svg.split(`<g id="${id}"`)[1].split("</g>")[0];
+    const lines = [...group(ink.id).matchAll(/<tspan[^>]*>([^<]*)<\/tspan>/g)].map((m) => m[1]);
+    expect(lines).toEqual(["Roof &#38; &#60;eaves&#62; &#34;low&#34;, and longer", "than one line"]);
+    expect(group(ink.id)).toContain("<text ");
+    expect(group(options[0].id)).toContain(">First<");
+    expect(svg).not.toContain("Second");
+    expect(svg).not.toContain("Secret");
+  });
+
+  it.each([
+    [["pdf", "review", "fdf", "dxf", "png"], "PDF, Review PDF, FDF or DXF"],
+    [["dxf", "pdf"], "PDF or DXF"],
+    [["fdf"], "FDF"],
+  ] as [Format[], string][])("warns once that %j leaves them out", async (formats, named) => {
+    const { bundle } = await noted();
+    const { warnings } = await exportProject(bundle, { formats }, raster);
+    expect(warnings.filter((w) => w.startsWith("Notes"))).toEqual([`Notes aren't in ${named}. PNG, SVG and JSON have them.`]);
+  });
+
+  it("doesn't warn when the views exported have none", async () => {
+    const { bundle } = await noted();
+    const { warnings } = await exportProject(bundle, { formats: ["pdf", "review", "fdf", "dxf"], views: ["plan"] }, raster);
+    expect(warnings.filter((w) => w.startsWith("Notes"))).toEqual([]);
   });
 });

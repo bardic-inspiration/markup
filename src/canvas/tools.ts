@@ -3,12 +3,13 @@
 import type { App } from "../app.ts";
 import * as edit from "../core/edit.ts";
 import { directionAt, guidesFor, snapEnd, snapStroke } from "../core/guides.ts";
-import { newId, now, type Stroke, type Vec2 } from "../core/model.ts";
+import { newId, type Note, now, type Stroke, type Vec2 } from "../core/model.ts";
+import { noteHit } from "../core/notes.ts";
 import { bounds, type Box } from "../ink/geometry.ts";
 import { PenPath } from "../ink/pen.ts";
 import { drawStrokes } from "./ink.ts";
 
-export type ToolName = "pen" | "erase" | "select";
+export type ToolName = "pen" | "erase" | "select" | "note";
 
 export interface Sample {
   /** Canvas pixels. */
@@ -27,12 +28,21 @@ export interface Press {
   draw(ctx: CanvasRenderingContext2D, px: number): void;
 }
 
+/** How far a press may wander, on screen, and still be a tap. */
+export const TAP = 5;
+
 /** Eraser radius on screen. */
 export const RUBBER = 11;
 
 export function press(app: App, s: Sample, how: { erase: boolean; ruler: boolean }): Press {
   if (how.erase || app.tool === "erase") return new Erase(app, s);
-  if (app.tool === "select") return grab(app, s) ? new Move(app, s) : new Lasso(app, s);
+  if (app.tool === "select" || app.tool === "note") {
+    // With Select, only the pin is dragged: a press on the words can still begin a move or a lasso.
+    const hit = noteAt(app, [s.x, s.y]);
+    if (hit && (app.tool === "note" || hit.part === "pin")) return new Pin(app, s, hit.note, hit.part === "pin");
+    if (app.tool === "note") return new Place(app, s);
+    return grab(app, s) ? new Move(app, s) : new Lasso(app, s);
+  }
   const guide = app.guides && app.canvas ? app.canvas.guides.findIndex((g) => near(g, s, app)) : -1;
   if (guide >= 0) return new DragGuide(app, guide);
   return app.ruler || how.ruler ? new Rule(app, s) : new Draw(app, s);
@@ -42,8 +52,11 @@ const near = (g: Vec2, s: Sample, app: App) => Math.hypot(g[0] - s.x, g[1] - s.y
 
 function begin(app: App, straight: boolean): Omit<Stroke, "points"> {
   app.onStroke();
+  const id = newId("s");
   return {
-    id: newId("s"),
+    id,
+    // Its own until the pen lifts and `addStroke` settles it.
+    drawing: id,
     layer: app.activeLayer.id,
     author: app.author.name ? app.author.id : "",
     time: now(),
@@ -160,9 +173,10 @@ export function drawRubber(ctx: CanvasRenderingContext2D, [x, y]: Vec2, px: numb
   ctx.stroke();
 }
 
-/** Box around the selected strokes, or null. */
+/** Box around the selected strokes, or those of the drawing an open note is about. Or null. */
 export function selectionBox(app: App): Box | null {
-  const picked = app.canvas?.strokes.filter((s) => app.selection.has(s.id)) ?? [];
+  const about = app.note?.note.drawing;
+  const picked = app.canvas?.strokes.filter((s) => (app.note ? s.drawing === about : app.selection.has(s.id))) ?? [];
   if (!picked.length) return null;
   const all = picked.map((s) => ({ b: bounds(s.points), w: s.width }));
   return [
@@ -178,6 +192,20 @@ function grab(app: App, s: Sample): boolean {
   const pad = 8 / app.zoom.scale;
   return !!b && s.x > b[0] - pad && s.x < b[2] + pad && s.y > b[1] - pad && s.y < b[3] + pad;
 }
+
+const wandered = (app: App, [x, y]: Vec2, to: Vec2) => Math.hypot(to[0] - x, to[1] - y) * app.zoom.scale >= TAP;
+
+const noteAt = (app: App, at: Vec2) => app.canvas && noteHit(app.project, app.canvas, at, 9 / app.zoom.scale);
+
+/** Opens the note whose words or pin were tapped, if any. */
+function openAt(app: App, at: Vec2): boolean {
+  const hit = noteAt(app, at);
+  if (hit) app.openNote(hit.note.at, hit.note);
+  return !!hit;
+}
+
+const pickAt = (app: App, selected: Set<string>, at: Vec2) =>
+  app.canvas && edit.pick(app.project, app.canvas, selected, at, 6 / app.zoom.scale);
 
 class Lasso implements Press {
   private loop: Vec2[];
@@ -195,16 +223,12 @@ class Lasso implements Press {
   up() {
     const c = this.app.canvas;
     if (!c) return;
-    this.app.selection = edit.lasso(this.app.project, c, this.loop);
-    if (!this.app.selection.size) {
-      // A tap, or a swipe across a line, picks what it touched.
-      const r = 6 / this.app.zoom.scale;
-      const [x, y] = this.loop[0];
-      const after = edit.erase(this.app.project, c.id, [x, y], r, true);
-      const left = new Set(edit.findCanvas(after, c.id)!.strokes.map((s) => s.id));
-      const hit = c.strokes.findLast((s) => !left.has(s.id));
-      if (hit) this.app.selection = new Set([hit.id]);
-    }
+    const [from] = this.loop;
+    const tap = this.loop.every((at) => !wandered(this.app, from, at));
+    if (tap && openAt(this.app, from)) return;
+    const inside = tap ? new Set<string>() : edit.lasso(this.app.project, c, this.loop);
+    // A tap, or a swipe across a line, picks the drawing it touched.
+    this.app.selection = inside.size ? inside : (pickAt(this.app, new Set(), from) ?? inside);
     this.app.repaint();
     this.app.refresh();
   }
@@ -224,6 +248,7 @@ class Lasso implements Press {
 class Move implements Press {
   private from: Vec2;
   private by: Vec2 = [0, 0];
+  private dragged = false;
   private app: App;
   constructor(app: App, s: Sample) {
     this.app = app;
@@ -232,16 +257,88 @@ class Move implements Press {
   }
   move(samples: Sample[]) {
     const s = samples[samples.length - 1];
+    this.dragged ||= wandered(this.app, this.from, [s.x, s.y]);
+    if (!this.dragged) return;
     const next: Vec2 = [s.x - this.from[0], s.y - this.from[1]];
     const [dx, dy] = [next[0] - this.by[0], next[1] - this.by[1]];
     this.by = next;
     this.app.edit((p, id) => edit.moveStrokes(p, id, this.app.selection, dx, dy));
   }
   up() {
-    this.app.store.release(this.app.attached);
+    this.cancel();
+    if (this.dragged || openAt(this.app, this.from)) return;
+    // A tap on what is selected picks within it.
+    const picked = pickAt(this.app, this.app.selection, this.from);
+    if (!picked) return;
+    this.app.selection = picked;
+    this.app.repaint();
+    this.app.refresh();
   }
   cancel() {
-    this.up();
+    this.app.store.release(this.app.attached);
+  }
+  draw() {}
+}
+
+/** A press on bare canvas with the Note tool: a tap pins a new note there. */
+class Place implements Press {
+  private from: Vec2;
+  private dragged = false;
+  private app: App;
+  constructor(app: App, s: Sample) {
+    this.app = app;
+    this.from = [s.x, s.y];
+  }
+  move(samples: Sample[]) {
+    this.dragged ||= samples.some((s) => wandered(this.app, this.from, [s.x, s.y]));
+  }
+  up() {
+    const c = this.app.canvas;
+    const [x, y] = this.from;
+    if (c && !this.dragged && x >= 0 && y >= 0 && x <= c.size[0] && y <= c.size[1]) this.app.openNote(this.from);
+  }
+  cancel() {}
+  draw() {}
+}
+
+/** A press on a note: a tap opens it, and dragging its pin moves it. */
+class Pin implements Press {
+  private from: Vec2;
+  private dragged = false;
+  private app: App;
+  private note: Note;
+  private movable: boolean;
+  constructor(app: App, s: Sample, note: Note, movable: boolean) {
+    this.app = app;
+    this.note = note;
+    this.movable = movable;
+    this.from = [s.x, s.y];
+  }
+  move(samples: Sample[]) {
+    const s = samples[samples.length - 1];
+    const c = this.app.canvas;
+    const began = !this.dragged && wandered(this.app, this.from, [s.x, s.y]);
+    this.dragged ||= began;
+    if (!this.dragged || !this.movable || !c) return;
+    if (began) {
+      // Pulled off every drawing, the note goes on the active layer, so that one has to show.
+      const layer = this.app.activeLayer;
+      if (!layer.visible) this.app.show((p) => edit.showLayer(p, layer.id, true));
+      this.app.store.hold();
+    }
+    const within = (v: number, most: number) => Math.min(most, Math.max(0, v));
+    const to: Vec2 = [
+      within(this.note.at[0] + s.x - this.from[0], c.size[0]),
+      within(this.note.at[1] + s.y - this.from[1], c.size[1]),
+    ];
+    this.app.edit((p, id) => edit.moveNote(p, id, this.note.id, to, this.app.activeLayer.id));
+  }
+  up() {
+    this.cancel();
+    if (!this.dragged) this.app.openNote(this.note.at, this.note);
+  }
+  cancel() {
+    this.app.store.release(this.app.attached);
   }
   draw() {}
 }

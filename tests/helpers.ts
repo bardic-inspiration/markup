@@ -2,7 +2,7 @@ import { PDFDocument } from "pdf-lib";
 import type { Raster } from "../src/core/export/index.ts";
 import { addSheets, addStroke } from "../src/core/edit.ts";
 import type { Bundle } from "../src/core/format.ts";
-import { newCanvas, newProject, type Pose, type Project, type Stroke } from "../src/core/model.ts";
+import { newCanvas, newProject, type Note, type Pose, type Project, type Stroke } from "../src/core/model.ts";
 
 export const PNG = Uint8Array.from(
   atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg=="),
@@ -13,6 +13,7 @@ export const raster: Raster = {
   base: async () => PNG,
   ink: async () => PNG,
   composite: async () => PNG,
+  sight: async () => null,
 };
 
 export const persp: Pose = {
@@ -30,8 +31,10 @@ let count = 0;
 
 export function stroke(layer: string, points: number[][], more: Partial<Stroke> = {}): Stroke {
   clock += 10_000;
+  const id = more.id ?? `s-${++count}`;
   return {
-    id: `s-${++count}`,
+    id,
+    drawing: id,
     layer,
     author: "",
     time: new Date(clock).toISOString(),
@@ -43,6 +46,18 @@ export function stroke(layer: string, points: number[][], more: Partial<Stroke> 
     ...more,
   };
 }
+
+export const note = (layer: string, more: Partial<Note> = {}): Note => ({
+  id: `note-${++count}`,
+  layer,
+  author: "",
+  time: "2026-12-22T12:00:00.000Z",
+  text: "Roof",
+  at: [50, 50],
+  size: 15,
+  drawing: null,
+  ...more,
+});
 
 export const wave = (x: number, y: number, n = 30) =>
   Array.from({ length: n }, (_, i) => [x + i * 6, y + Math.sin(i / 4) * 20, 0.3 + 0.4 * Math.sin(i / 9) ** 2]);

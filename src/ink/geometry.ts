@@ -17,6 +17,13 @@ export function hits(points: number[], x: number, y: number, r: number): boolean
   return false;
 }
 
+/** From a point to the nearest part of a path. */
+export function distanceTo(points: number[], x: number, y: number): number {
+  let best = Infinity;
+  for (let i = 0; i < points.length; i += STRIDE) best = Math.min(best, toSegment(points, i, x, y));
+  return Math.sqrt(best);
+}
+
 export type Box = [number, number, number, number];
 
 export function bounds(points: number[]): Box {
@@ -28,6 +35,33 @@ export function bounds(points: number[]): Box {
     b[3] = Math.max(b[3], points[i + 1]);
   }
   return b;
+}
+
+/** Whether two segments cross, given as the starts of their first points. */
+function cross(a: number[], i: number, b: number[], j: number): boolean {
+  const side = (p: number[], k: number, x: number, y: number) =>
+    Math.sign((p[k + STRIDE] - p[k]) * (y - p[k + 1]) - (p[k + STRIDE + 1] - p[k + 1]) * (x - p[k]));
+  return (
+    side(a, i, b[j], b[j + 1]) * side(a, i, b[j + STRIDE], b[j + STRIDE + 1]) < 0 &&
+    side(b, j, a[i], a[i + 1]) * side(b, j, a[i + STRIDE], a[i + STRIDE + 1]) < 0
+  );
+}
+
+/** Whether two paths cross, or come within `r` of each other. */
+export function comesNear(a: number[], b: number[], r: number): boolean {
+  const [p, q] = [bounds(a), bounds(b)];
+  if (p[0] - r > q[2] || q[0] - r > p[2] || p[1] - r > q[3] || q[1] - r > p[3]) return false;
+  // Paths that don't cross are nearest at a point of one of them.
+  for (const [from, to, box] of [[a, b, q], [b, a, p]] as const) {
+    for (let i = 0; i < from.length; i += STRIDE) {
+      const [x, y] = [from[i], from[i + 1]];
+      if (x < box[0] - r || x > box[2] + r || y < box[1] - r || y > box[3] + r) continue;
+      if (hits(to, x, y, r)) return true;
+    }
+  }
+  for (let i = 0; i + STRIDE < a.length; i += STRIDE)
+    for (let j = 0; j + STRIDE < b.length; j += STRIDE) if (cross(a, i, b, j)) return true;
+  return false;
 }
 
 /** Rub out a disc. Returns the pieces left, or null if the disc missed. */

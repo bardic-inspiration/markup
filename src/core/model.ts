@@ -5,7 +5,7 @@
  * World space is right-handed, Z up. Canvas space is pixels, origin top left, Y down.
  */
 
-export const SCHEMA = "markup/0.1";
+export const SCHEMA = "markup/0.2";
 
 export type Vec2 = [number, number];
 export type Vec3 = [number, number, number];
@@ -41,12 +41,26 @@ export type Linetype = (typeof LINETYPES)[number];
 /** Numbers stored per point: x, y, pressure (0 to 1), milliseconds since the stroke began. */
 export const STRIDE = 4;
 
+/** When each part of a stroke or note was last changed after it was saved or sent, ISO 8601. */
+export interface Changed {
+  /** Where it is: a stroke's `points`, a note's `at`. */
+  place?: string;
+  /** What it is part of: its `layer` and `drawing`. */
+  group?: string;
+  /** What a note says: its `text`. */
+  words?: string;
+}
+
 export interface Stroke {
   id: string;
   layer: string;
+  /** The drawing it belongs to: strokes made as one thing. */
+  drawing: string;
   author: string;
   /** When the stroke began, ISO 8601. */
   time: string;
+  /** Absent while it is as first drawn. */
+  changed?: Changed;
   /** `#rrggbb` */
   color: string;
   /** Lineweight in canvas pixels at pressure 0.5. */
@@ -56,6 +70,34 @@ export interface Stroke {
   straight: boolean;
   /** Flat `[x, y, pressure, ms, ...]`. */
   points: number[];
+}
+
+/** A few typed words pinned to a canvas. */
+export interface Note {
+  id: string;
+  layer: string;
+  author: string;
+  /** When it was written, ISO 8601. */
+  time: string;
+  /** Absent while it is as first written. */
+  changed?: Changed;
+  text: string;
+  /** Pin, in canvas pixels. */
+  at: Vec2;
+  /** Text height in canvas pixels. */
+  size: number;
+  /** The drawing it is about, or null for a note on the view. */
+  drawing: string | null;
+}
+
+/** How far away someone put a drawing. */
+export interface Slide {
+  /** The drawing. */
+  id: string;
+  /** Along the view axis to the middle of the drawing's box, in project units. Null once it is reset. */
+  distance: number | null;
+  author: string;
+  time: string;
 }
 
 export const LAYER_KINDS = ["topic", "option", "round"] as const;
@@ -89,6 +131,8 @@ export interface Canvas {
   review: { status: Status; by: string | null; at: string | null };
   created: string;
   strokes: Stroke[];
+  notes: Note[];
+  slides: Slide[];
 }
 
 export interface Sheet {
@@ -142,7 +186,7 @@ export interface Project {
   layers: Layer[];
   bases: Base[];
   canvases: Canvas[];
-  /** Ids of saved strokes and canvases that were deleted later, so merging copies doesn't revive them. */
+  /** Ids of saved strokes, notes, canvases, layers and bases that were deleted later, so merging copies doesn't revive them. */
   removed: string[];
 }
 
@@ -241,8 +285,22 @@ export function newCanvas(p: Project, word: string, size: Vec2, pose: Pose, more
     review: { status: "open", by: null, at: null },
     created: now(),
     strokes: [],
+    notes: [],
+    slides: [],
     ...more,
   };
+}
+
+/** Whether nobody has drawn or written on a canvas. */
+export const isEmpty = (c: Canvas) => !c.strokes.length && !c.notes.length;
+
+/** Whether a project is as a new one is: only blank sheets, and nobody has drawn or written on them. */
+export const isUntouched = (p: Project) => p.bases.every((b) => b.kind === "blank") && p.canvases.every(isEmpty);
+
+/** Whether a project is one blank sheet that nobody has drawn or written on, which is where the app starts. */
+export function isBlankSheet(p: Project): boolean {
+  const [c, ...more] = p.canvases;
+  return !!c && !more.length && isEmpty(c) && p.bases.some((b) => b.id === c.base && b.kind === "blank");
 }
 
 /** Layers whose ink shows, bottom to top. */

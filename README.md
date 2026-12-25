@@ -18,8 +18,12 @@ Download the latest `markup-windows` build from the [Actions tab](https://github
 
 Markup opens on a blank sheet. Draw, or drop in an image, PDF, model or project. Two examples are there to look around in: a library on its site and a chair.
 
-- **Draw and Camera** (Tab) are the two modes. In Camera you move around; Draw starts a new canvas from exactly there. Blue frames are canvases already in the scene: tap one to go back to it.
+- **Draw and Camera** (Tab) are the two modes. In Camera you move around; Draw starts a new canvas from exactly there. Blue frames are canvases already in the scene: tap one by its marker, or where it has no ink, to go back to it.
 - **The pen** has color, lineweight and linetype behind one button. Weights are screen pixels, so the line under your hand is the same at any zoom.
+- **Select** (S) takes a whole drawing, the lines made as one thing, with a tap, and one line with a second tap. A lasso takes the lines inside it. Drag what is selected to move it. *Split off* makes part of a drawing one of its own, and *Join* makes drawings on one layer into one.
+- **Note** (N) pins a few typed words to the canvas: tap, type, and press Enter. Shift+Enter starts a line, Escape leaves things as they were. A note is about the drawing beside its pin, or else about the view. Tap a note to change or delete it, and drag its pin to move it. In Camera, the notes of all views gather in the model while *Ink in the model* is on: beside their drawing where it is placed, or else on what is under their pin. Tap one to go to its view.
+- **Ink in the model** (I) shows drawings where they are in the model, faint where the model hides them. In Draw you see what your other views placed, to draw the next one over it; in Camera you see all of it. The title block counts how many of a view's drawings are placed. To place more, start a line on an edge of the model, or draw the same thing from another view. [How it works](docs/placement.md).
+- **Nearer or farther** corrects how far away a drawing is. Tap its ink in Camera, or pick the whole drawing with Select and press the button. The camera swings to its side: drag the blue plane along the lines back to the eye it was drawn from. It stops lightly where Markup had it, and *Reset distance* returns it there. This also places a drawing that Markup couldn't.
 - **Layers** run through the whole project. A *topic* shows with the others, an *option* is one of several alternatives, and a *round* is everything from one review.
 - **Arctic and Sketch** are two ways to see a model: a white card model in studio light, or a drawing in the same ink as your lines, with hatched shade.
 - **The title block** holds the view's name, an optional caption and its review status.
@@ -30,7 +34,7 @@ Models: glTF/GLB, OBJ, FBX, STL, DAE and 3DM. Rhino files need saved render mesh
 
 ### Reviewing with other people
 
-*Save a copy to send* writes the project as one `.markup.zip`. The reviewer opens it, draws, sets statuses and sends it back. Open their copy while yours is open and Markup offers to merge it: new ink and views are added, deletions on either side are kept, and the later status wins.
+*Save a copy to send* writes the project as one `.markup.zip`. The reviewer opens it, draws, sets statuses and sends it back. Open their copy while yours is open and Markup offers to merge it: new ink, notes and views are added, deletions on either side are kept, and the later status wins. Moving, splitting, joining and rewording survive too, whichever copy was saved later. Where a line or note is, which drawing and layer it belongs to, and what a note says each count on their own: if both copies changed the same one, the later change wins. The time of a change is when it was saved, sent or merged. Of view names, captions and layer names, the copy saved later wins. Everyone needs a version of Markup that reads the same format: this one saves format 0.2 and also opens 0.1.
 
 ### Blender
 
@@ -42,16 +46,16 @@ Other hosts can be added by speaking the [connector protocol](connectors/PROTOCO
 
 ## Exports
 
-| Format | What it's for |
-|---|---|
-| PNG, SVG | One picture per view |
-| PDF | All views in one file. Pages that came from a PDF stay vector. |
-| Review PDF | Standard Ink and Line annotations with author, layer and status |
-| FDF | The same annotations alone, to import onto the original PDF |
-| DXF | Linework on layers. Plans are at true size and position. |
-| JSON | `markup.json`, strokes, cameras and images, for agents and scripts |
+| Format | What it's for | Notes |
+|---|---|---|
+| PNG, SVG | One picture per view | Yes |
+| PDF | All views in one file. Pages that came from a PDF stay vector. | No |
+| Review PDF | Standard Ink and Line annotations with author, layer and status | No |
+| FDF | The same annotations alone, to import onto the original PDF | No |
+| DXF | Linework on layers. Plans are at true size and position. | No |
+| JSON | `markup.json`, strokes, cameras, images and where drawings are in the model, for agents and scripts | Yes |
 
-The JSON export explains itself: it carries [a format description](schema/FORMAT.md) and [a JSON Schema](schema/markup-0.1.schema.json). Sketches are meant to be read as rays from one or more cameras, and the description says how.
+The JSON export explains itself: it carries [a format description](schema/FORMAT.md) and [a JSON Schema](schema/markup-0.2.schema.json). The description says in what order to model from the sketches, and how to set up each view's camera in Blender or three.js.
 
 ### Command line
 
@@ -82,7 +86,7 @@ npm run examples    # rebuild the example projects
 
 | Folder | |
 |---|---|
-| `src/core` | Data model, file format, camera math, exporters, commands. No DOM. |
+| `src/core` | Data model, file format, camera math, [placing drawings](docs/placement.md), exporters, commands. No DOM. |
 | `src/ink` | Points to outlines, erasing, the hand-drawn look. No DOM. |
 | `src/canvas` | Tools, pointer input, drawing in 2D |
 | `src/scene` | three.js: models, sheets, arctic and sketch modes |

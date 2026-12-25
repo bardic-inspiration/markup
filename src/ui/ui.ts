@@ -3,9 +3,10 @@
 import type { App, Prompts } from "../app.ts";
 import type { Standard } from "../core/camera.ts";
 import * as edit from "../core/edit.ts";
-import { type Layer, type LayerKind, LINETYPES, type Model, newId, STATUSES, type Status, type Vec2 } from "../core/model.ts";
+import { isBlankSheet, type Layer, type LayerKind, LINETYPES, type Model, newId, STATUSES, type Status, type Vec2 } from "../core/model.ts";
 import { outlines, pathData } from "../ink/outline.ts";
 import { h, ICONS, MARK, svg } from "./dom.ts";
+import { NoteField } from "./field.ts";
 import { exportDialog, openDialog, preferences, shortcuts } from "./dialogs.ts";
 
 /** Projects that come with the app. Their files are packed by vite.config.ts. */
@@ -56,6 +57,12 @@ export class Ui implements Prompts {
         this.due = 0;
         this.render();
       });
+    };
+    const field = new NoteField(app, root);
+    const repaint = app.repaint;
+    app.repaint = () => {
+      repaint();
+      field.place();
     };
     this.start.append(...this.renderStart());
     root.append(this.start, this.top, this.bottom, this.toast, this.progress);
@@ -128,8 +135,8 @@ export class Ui implements Prompts {
     this.bottom.replaceChildren(...this.renderBottom());
     this.progress.classList.toggle("on", this.app.busy > 0);
     const c = this.app.canvas;
-    const blank = this.app.sheet?.kind === "blank" && this.app.project.canvases.length === 1 && !c?.strokes.length;
-    this.start.hidden = !(blank && this.app.mode === "draw");
+    const blank = !!this.app.sheet && isBlankSheet(this.app.project);
+    this.start.hidden = !(blank && this.app.mode === "draw" && !this.app.note);
     if (c && blank) {
       const { scale, x, y } = this.app.zoom;
       const [w, tall] = [c.size[0] * scale, c.size[1] * scale];
@@ -219,7 +226,7 @@ export class Ui implements Prompts {
       h("div", { className: "side left" }, app.link && this.hostChip()),
       h("div", { className: "middle" },
         offer && h("button", { className: "offer card", onclick: () => app.takeOffer() }, `Add to ${offer.name} instead`),
-        app.selection.size > 0 && draw && this.selectionBar(),
+        app.note ? this.noteBar() : app.nudge ? this.nudgeBar() : app.selection.size > 0 && draw && this.selectionBar(),
         h("div", { className: "bar", role: "toolbar", "aria-label": "Tools" },
           h("div", { className: "card" },
             h("button", { className: "mode", "aria-pressed": String(draw), title: "Draw mode (Tab)", onclick: () => app.draw() },
@@ -263,6 +270,7 @@ export class Ui implements Prompts {
         this.panel === "erase" && h("div", { className: this.panelClass(), role: "group", "aria-label": "Erase" }, this.erasePanel()),
       ),
       this.button("Select (S)", ICONS.select, app.tool === "select", pick("select")),
+      this.button("Note (N)", ICONS.note, app.tool === "note", pick("note")),
       this.button("Straightedge (L, or hold Shift)", ICONS.ruler, app.ruler, () => {
         app.ruler = !app.ruler;
         app.tool = "pen";
@@ -270,12 +278,17 @@ export class Ui implements Prompts {
       }, { className: "tool toggle" }),
       app.guides && app.canvas?.base
         ? h("div", { className: "holder" }, guides, h("div", { className: "panel slim" }, this.guidesPanel()))
-        : guides),
+        : guides,
+      app.hasModels && !app.sheet && this.inkButton()),
       h("div", { className: "card" },
         this.button("Undo (Ctrl+Z)", ICONS.undo, false, app.undo, { disabled: !app.store.canUndo, "aria-pressed": undefined }),
         this.button("Redo (Ctrl+Y)", ICONS.redo, false, app.redo, { disabled: !app.store.canRedo, "aria-pressed": undefined }),
       ),
     ];
+  }
+
+  private inkButton() {
+    return this.button("Ink in the model (I)", ICONS.inModel, this.app.inkInModel, () => this.app.toggleInk(), { className: "tool toggle" });
   }
 
   toggleGuides() {
@@ -291,6 +304,7 @@ export class Ui implements Prompts {
         h("button", { className: "mode option", "aria-pressed": String(now === v), onclick: () => set(v) }, label)));
     return [
       app.hasModels && pair(app.project.display, [["arctic", "Arctic"], ["sketch", "Sketch"]], (v) => app.setDisplay(v)),
+      app.hasModels && h("div", { className: "card" }, this.inkButton()),
       pair(app.lens, [["perspective", "Perspective"], ["parallel", "Parallel"]], (v) => app.setLens(v)),
       h("div", { className: "card" }, this.chip("look", "Look from", "Look from", () =>
         h("div", { className: "grid around" },
@@ -298,10 +312,31 @@ export class Ui implements Prompts {
     ];
   }
 
+  private noteBar() {
+    return h("div", { className: "chosen card" },
+      // Taking focus would close the note, keeping it, before the click arrived.
+      h("button", { className: "plain", onpointerdown: (e: Event) => e.preventDefault(), onclick: () => this.app.removeNote() }, "Delete"));
+  }
+
+  private nudgeBar() {
+    const { app } = this;
+    return h("div", { className: "chosen card", role: "group", "aria-label": "Nearer or farther" },
+      app.nudged()?.byHand && h("button", { className: "plain", onclick: () => app.resetNudge() }, "Reset distance"),
+      h("button", { className: "plain", onclick: () => app.endNudge() }, "Done"),
+    );
+  }
+
   private selectionBar() {
     const { app } = this;
     const others = app.project.layers.filter((l) => l.id !== app.activeLayer.id);
+    const c = app.canvas;
+    const action = (label: string, change: typeof edit.removeStrokes) =>
+      h("button", { className: "plain", onclick: () => app.edit((p, id) => change(p, id, app.selection)) }, label);
+    const moving = app.nudgeable;
     return h("div", { className: "chosen card" },
+      c && moving && h("button", { className: "plain", onclick: () => app.startNudge(c.id, moving) }, "Nearer or farther"),
+      c && edit.canSplit(c, app.selection) && action("Split off", edit.splitDrawing),
+      c && edit.canJoin(c, app.selection) && action("Join", edit.joinDrawings),
       others.length > 0 && h("select", {
         "aria-label": "Move the selection to a layer", "data-key": "relayer",
         onchange: (e: Event) => {
@@ -309,7 +344,7 @@ export class Ui implements Prompts {
           if (to) app.edit((p, id) => edit.relayerStrokes(p, id, app.selection, to));
         },
       }, h("option", { value: "" }, "Move to layer"), app.project.layers.map((l) => h("option", { value: l.id }, l.name))),
-      h("button", { className: "plain", onclick: () => app.edit((p, id) => edit.removeStrokes(p, id, app.selection)) }, "Delete"),
+      action("Delete", edit.removeStrokes),
     );
   }
 
@@ -480,6 +515,7 @@ export class Ui implements Prompts {
     const c = app.canvas;
     if (!c) return null;
     const list = app.project.canvases;
+    const placed = app.tally();
     const field = (key: "name" | "caption", placeholder: string) =>
       h("input", {
         type: "text", className: key, value: c[key] ?? "", placeholder, "aria-label": placeholder, "data-key": `${key}-${c.id}`,
@@ -492,6 +528,12 @@ export class Ui implements Prompts {
     return h("section", { className: "title card", "aria-label": "This view" },
       field("name", "View name"),
       field("caption", "Add a caption"),
+      placed && h("p", {
+        className: "placed",
+        title: placed.placed < placed.all
+          ? "To place the others, start a line on an edge of the model, or draw the same thing from another view."
+          : "Markup knows where every drawing of this view is in the model.",
+      }, `${placed.placed} of ${placed.all} in the model`),
       !c.base && h("button", {
         className: "small remove", title: "Delete this view", "aria-label": "Delete this view", onclick: () => app.removeCurrent(),
       }, svg(ICONS.close, 14, 20)),

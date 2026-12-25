@@ -1,7 +1,9 @@
 /** The one export function. The dialog, the command line and connectors all call it. */
 
 import { type Bundle, type Files, text } from "../format.ts";
-import type { Canvas, Stroke } from "../model.ts";
+import { type Canvas, type Note, type Project, stacked, type Stroke } from "../model.ts";
+import { notesOn, shownNotes } from "../notes.ts";
+import type { Sight } from "../place/index.ts";
 import { toDxf } from "./dxf.ts";
 import { toFdf } from "./fdf.ts";
 import { toPdf } from "./pdf.ts";
@@ -20,12 +22,19 @@ export const FORMATS = {
 } as const;
 export type Format = keyof typeof FORMATS;
 
-/** Pictures come from whoever can draw them. All return PNG bytes. */
+/** Pictures come from whoever can draw them, as PNG bytes, and so does what a view sees of the model. */
 export interface Raster {
   base(c: Canvas): Promise<Uint8Array>;
   ink(c: Canvas, strokes: Stroke[]): Promise<Uint8Array>;
-  composite(c: Canvas, strokes: Stroke[]): Promise<Uint8Array>;
+  /** The ink and the notes over the view. */
+  composite(c: Canvas, strokes: Stroke[], notes: Note[]): Promise<Uint8Array>;
+  /** What a canvas sees of the model, for placing its ink. Null when there is no model. */
+  sight(c: Canvas): Promise<Sight | null>;
 }
+
+/** The picture of a canvas that is saved with its project: the ink and notes on the layers that show. */
+export const preview = (raster: Pick<Raster, "composite">, p: Project, c: Canvas) =>
+  raster.composite(c, stacked(p, c), shownNotes(p, c));
 
 export interface ExportRequest {
   formats: Format[];
@@ -54,7 +63,9 @@ export async function exportProject({ project: p, assets }: Bundle, r: ExportReq
   const once: Raster = {
     base: (c) => keep(`${c.id} base`, () => raster.base(c)),
     ink: (c, strokes) => raster.ink(c, strokes),
-    composite: (c, strokes) => keep(`${c.id} ${strokes.map((s) => s.id).join()}`, () => raster.composite(c, strokes)),
+    composite: (c, strokes, notes) =>
+      keep(`${c.id} ${[...strokes, ...notes].map((x) => x.id).join()}`, () => raster.composite(c, strokes, notes)),
+    sight: (c) => raster.sight(c),
   };
 
   const files: Files = new Map();
@@ -66,7 +77,7 @@ export async function exportProject({ project: p, assets }: Bundle, r: ExportReq
   for (const c of sel.canvases) {
     for (const v of sel.variants) {
       const name = withSuffix(names.get(c.id)!, v);
-      if (want.has("png")) files.set(`${name}.png`, await once.composite(c, inkOf(p, c, v)));
+      if (want.has("png")) files.set(`${name}.png`, await once.composite(c, inkOf(p, c, v), notesOn(c, v.layers)));
       if (want.has("svg")) files.set(`${name}.svg`, text(toSvg(p, c, v, await once.base(c))));
       if (want.has("dxf")) files.set(`${name}.dxf`, text(toDxf(p, c, v)));
     }
@@ -87,5 +98,10 @@ export async function exportProject({ project: p, assets }: Bundle, r: ExportReq
     warnings.push(...w);
   }
   if (want.has("json")) for (const [k, v] of await toStructured(p, sel, once)) files.set(k, v);
+  const without = (["pdf", "review", "fdf", "dxf"] as const).filter((f) => want.has(f)).map((f) => FORMATS[f].name);
+  if (without.length && sel.canvases.some((c) => notesOn(c, sel.layers).length)) {
+    const named = without.join(", ").replace(/, ([^,]*)$/, " or $1");
+    warnings.push(`Notes aren't in ${named}. PNG, SVG and JSON have them.`);
+  }
   return { files, warnings: [...new Set(warnings)] };
 }

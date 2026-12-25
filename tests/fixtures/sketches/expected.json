@@ -1,0 +1,25 @@
+{
+ "about": "What the sketches in this folder show, and where they belong in examples/library.markup. Meters, Z up. 'stated' is what the person who drew them said. 'measured' was fitted from the ink and is not ground truth. 'known' comes from the model itself.",
+ "scenes": [
+  { "name": "Sitting pair", "file": "sitting-pair-first-take.json", "views": ["View 1", "View 2", "View 3"],
+    "stated": "The same pair of sitting people from three angles. An early build showed three copies." },
+  { "name": "People, second take", "file": "sketches.json", "views": ["View 1", "View 2", "View 3"],
+    "stated": null, "note": "View 1 was cleared and redrawn after the first take. Views 2 and 3 are unchanged." },
+  { "name": "Loose drawings", "file": "sketches.json", "views": ["View 4", "View 5"], "stated": null },
+  { "name": "Statue on a pedestal", "file": "sketches.json", "views": ["View 6", "View 7", "View 8", "View 9", "View 10"],
+    "stated": "One statue with a pedestal, from a few angles.",
+    "measured": { "center": [11.46, -17.42, 0], "pedestal_radius": 1.44, "ring_radii": [2.95, 3.91], "height": 5.1, "height_spread": 1.8 } },
+  { "name": "Building extension", "file": "sketches.json", "views": ["View 11", "View 12", "View 13"],
+    "stated": "A volume on top of the building, an extension of the roof toward the hillside, and an extension of the foundation plinth to go with it.",
+    "parts": {
+     "volume": { "strokes": ["m17980894452330", "m17980894536991", "m17980894586002", "m17980895103758", "m17980895262189", "m179808955898212", "m179808956595513", "m179808957092114", "m179808957257515"],
+       "measured": { "x": [-14.5, -6.1], "y": [-5.3, 11.5], "z": [11.22, 17.0] },
+       "each_view": { "View 11": { "y": [-3.3, 11.5], "top": 16.8 }, "View 12": { "y": [-5.8, 12.2], "top": 17.8 }, "View 13": { "y": [-5.7, 11.5], "top": 16.2 } } },
+     "roof_and_plinth": { "strokes": ["m17980894636463", "m17980894743624", "m17980894782005", "m17980894888046", "m179808953125410", "m179808954501211", "m179808957597316", "m179808957945317"],
+       "measured": { "roof": { "x": [-20, 16], "y": [15, 21.6], "top": 6.37 }, "plinth": { "x": [-22.4, 18.4], "y": [17.4, 24], "z": [0, 1.05] } },
+       "each_view": { "View 11": { "roof_edge_y": 21.6 }, "View 12": { "roof_edge_y": 22.8 }, "View 13": { "roof_edge_y": 20.6 } } } },
+    "unexplained": { "stroke": "m17980894888046", "note": "On the roof plane it continues the roof's side edge from (15.4, 22.3) to (15.9, 27.2), into the hill. Left out of the model; its meaning is still open." } }
+ ],
+ "known": { "roof": { "x": [-20, 16], "y": [-9, 15], "top": 6.37 }, "bar": { "x": [-14.5, -6.1], "y": [-20, 13], "top": 11.22 }, "terrace": { "x": [-22.4, 18.4], "y": [-11.4, 17.4], "top": 1.05 },
+  "court_water_ring": { "view": "Inside the court", "center": [5.5, 3.5], "radius": 5.3, "level": 0.75 } }
+}
