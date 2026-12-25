@@ -12,6 +12,8 @@ A decision marked `Why:` was the agent's call unless it names the owner, and can
 
 ### Placement that keeps up with many views
 
+*Built by [#37](https://github.com/bardic-inspiration/markup/issues/37).*
+
 `settle` gives the same places as it does today, several times faster, so that a project of twenty views doesn't stop the pen.
 
 It compares every line with every line of the other views, on the main thread, after each stroke and twice for each step of a drag. Measured on copies of the extension sketch, two drawings to a view:
@@ -51,6 +53,8 @@ Three rules of placement get the test they lack: a parallel view leaves out dire
 
 ### A time each for layer and drawing
 
+*Built by [#38](https://github.com/bardic-inspiration/markup/issues/38).*
+
 A stroke or note says separately when its layer and when its drawing last changed, so that one person's change of layer and another's split or join both hold.
 
 ```ts
@@ -87,6 +91,8 @@ Some tests in `tests/project.test.ts` and `tests/changes.test.ts` move a stroke 
 
 ### Notes that follow a join
 
+*Built by [#39](https://github.com/bardic-inspiration/markup/issues/39).*
+
 A note goes along when the other copy joins its drawing to another, as a distance does.
 
 After a merge, some notes name a drawing with no ink left. For each, look at the copies that had ink in that drawing. When all that is left of one copy's strokes there is in one other drawing, and that copy had this other drawing too, the note is about that one, and on its layer. Otherwise the note stays as it is, and reads as one about the view.
@@ -99,6 +105,8 @@ After a merge, some notes name a drawing with no ink left. For each, look at the
 
 ### One name for a drawing in copies from 0.1
 
+*Built by [#40](https://github.com/bardic-inspiration/markup/issues/40).*
+
 Two copies of a 0.1 project can name one drawing differently. It is named after its first stroke when the copy is opened, and that stroke may have been rubbed out in one of them. A merge treats the two names as one, so notes and distances keep their drawing.
 
 Before anything else in a view is merged: where both copies have a stroke, on the same layer, with a different `drawing` and no `changed.drawing` on either side, those two drawings are one. It takes the id of the one begun first in either copy, or the lower id when they began together. It has the strokes and notes of both and the latest slide, as after a join, and nothing gets a time.
@@ -110,6 +118,8 @@ One test in `tests/project.test.ts` merges a join that has no times, which only 
 - **Makes false:** `docs/design-brief.md` section 16, "two copies of a 0.1 project get the same drawings when each is opened". They do only when they hold the same ink.
 
 ### The rest of a line comes from the later copy
+
+*Built by [#41](https://github.com/bardic-inspiration/markup/issues/41).*
 
 What a merge has no time for (a stroke's color, width and linetype, a note's size) comes from the copy saved later, as it did before parts had times. The app can't change these on ink that is there, but a script or an agent that edits the files can. `Merged.changed` counts a stroke or note that differs in any field but `changed`, so the message mentions it.
 
